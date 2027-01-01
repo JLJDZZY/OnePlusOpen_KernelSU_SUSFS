@@ -51,6 +51,12 @@ jobs:
             git update-index --cacheinfo "$mode,$sha,$f"
           done < /tmp/conflicts.txt
           FINAL_TREE=$(git write-tree)
+          # 5.15.227 的 segment.c 会调用新的 f2fs_submit_all_merged_ipu_writes；
+          # 我们保留了 OnePlus 的 data.c（避免大片 f2fs 自定义功能丢失），所以先移除这个调用。
+          SEG_MODE=$(git ls-tree "$FINAL_TREE" -- fs/f2fs/segment.c | awk '{print $1}')
+          SEG=$(git show "$FINAL_TREE:fs/f2fs/segment.c" | sed '/f2fs_submit_all_merged_ipu_writes(sbi);/d' | git hash-object -w --stdin)
+          git update-index --cacheinfo "$SEG_MODE,$SEG,fs/f2fs/segment.c"
+          FINAL_TREE=$(git write-tree)
           echo "FINAL_TREE=$FINAL_TREE"
           if git grep -I -l '^<<<<<<< ' "$FINAL_TREE" -- > /tmp/markers.txt; then cat /tmp/markers.txt; exit 1; fi
           NEW=$(git commit-tree "$FINAL_TREE" -m 'ColorOS 17 OnePlus Open 5.15.227 内核源码快照（上游优先冲突处理）')

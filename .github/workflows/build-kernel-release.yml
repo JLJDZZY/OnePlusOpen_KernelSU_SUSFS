@@ -1,4 +1,4 @@
-name: Build and Release OnePlus Open Kernels
+name: 构建并发布 OnePlus Open 内核
 
 permissions:
   contents: write
@@ -8,12 +8,12 @@ on:
   workflow_dispatch:
     inputs:
       make_release:
-        description: 'Do you want to create a release?'
+        description: '构建完成后创建 GitHub Release'
         required: true
         type: boolean
         default: false
       op_model:
-        description: 'Select the OnePlus Open kernel target(s) to build'
+        description: '内核目标：OPEN-COS17-5.15.197（ColorOS 17）、OPEN-COS16-5.15.180（ColorOS 16）、ALL（全部）、android13-5.15（按 KMI 筛选）'
         required: true
         type: choice
         options:
@@ -23,57 +23,111 @@ on:
           - android13-5.15
         default: OPEN-COS17-5.15.197
       ksu_options:
-        description: 'Enter KernelSU build json'
+        description: '内置 KernelSU 的构建选项（JSON）：KernelSU Next 用 [{"type":"ksun","hash":"dev"}]；KernelSU 用 [{"type":"ksu","hash":"main"}]。仅在内置 KernelSU 开启时生效'
         required: true
         type: string
         default: '[{"type":"ksun","hash":"dev"}]'
+      include_ksu:
+        description: '是否将 KernelSU 内置进内核。使用 init_boot 的 KernelSU LKM 时请关闭'
+        required: false
+        type: boolean
+        default: false
+      susfs:
+        description: '启用 SUSFS 隐藏补丁（Root 隐藏）'
+        required: false
+        type: boolean
+        default: false
+      opt:
+        description: '启用内存 / IO / CPU / 网络优化补丁'
+        required: false
+        type: boolean
+        default: false
+      ds:
+        description: '启用 Droidspaces 容器支持'
+        required: false
+        type: boolean
+        default: false
+      bbg:
+        description: '启用 Baseband Guard（基带分区保护）'
+        required: false
+        type: boolean
+        default: false
+      bbr:
+        description: '启用 BBR v1 拥塞控制'
+        required: false
+        type: boolean
+        default: false
+      bbr3:
+        description: '启用 BBRv3 拥塞控制'
+        required: false
+        type: boolean
+        default: false
+      ttl:
+        description: '启用 TTL 目标支持'
+        required: false
+        type: boolean
+        default: false
+      ip_set:
+        description: '启用 IP_SET 与 IPv6 NAT'
+        required: false
+        type: boolean
+        default: false
+      unicode:
+        description: '启用 Unicode 绕过修复'
+        required: false
+        type: boolean
+        default: false
+      ntsync:
+        description: '启用 NTSync（Windows NT 同步原语）'
+        required: false
+        type: boolean
+        default: false
+      sdp900ma:
+        description: 'USB 数据口充电电流提升到 900mA'
+        required: false
+        type: boolean
+        default: false
+      use_module_blacklist:
+        description: '启用原配置中的 Oplus vendor 模块黑名单（关闭=保留全部原厂模块；需同时开启固定附加补丁）'
+        required: false
+        type: boolean
+        default: false
+      fixed_extra_patches:
+        description: '启用固定附加补丁：ABI 清理、gki_ptrace、module overlay、tmpfs、qdisc、Build 配置、Fake config.gz、vendor 模块过滤（关闭=最接近原厂）'
+        required: false
+        type: boolean
+        default: false
       optimize_level:
-        description: "Compiler optimization level"
+        description: '编译器优化等级：O2 稳定，O3 更激进'
         required: true
         type: choice
         options: [O2, O3]
         default: O2
       mlgo:
-        description: 'Do you want to enable mlgo? [Machine Learning Guided Optimization]'
+        description: '启用 MLGO 编译优化（原厂 Clang 不支持时会自动跳过）'
         required: false
         type: boolean
-        default: true
+        default: false
       clean_build:
-        description: 'Clean build (no ccache)'
+        description: '不使用 ccache，进行干净构建（更慢，但结果更可复现）'
         type: boolean
         default: false
       debug:
-        description: 'Enable debug mode: dumping debug related artifacts and show some debug logs'
+        description: '输出调试日志与中间产物'
         required: false
         type: boolean
         default: false
       mirror_toolchains:
-        description: 'Do you want to sync toolchains before build? [99% runs not required]'
+        description: '首次在 fork 里构建时请开启：先镜像工具链缓存'
         required: false
         type: boolean
         default: false
       build_timestamp:
-        description: 'Custom kernel build timestamp for uname -a (e.g. "Tue Feb 10 10:01:02 UTC 2026"). Leave empty for current time.'
-        type: string
-        default: ''
-      android12-5_10_susfs_branch_or_commit:
-        description: 'Enter SusFS Branch or commit hash for android12-5.10'
+        description: '自定义内核构建时间（写入 uname -a）；留空使用当前时间'
         type: string
         default: ''
       android13-5_15_susfs_branch_or_commit:
-        description: 'Enter SusFS Branch or commit hash for android13-5.15'
-        type: string
-        default: ''
-      android14-6_1_susfs_branch_or_commit:
-        description: 'Enter SusFS Branch or commit hash for android14-6.1'
-        type: string
-        default: ''
-      android15-6_6_susfs_branch_or_commit:
-        description: 'Enter SusFS Branch or commit hash for android15-6.6'
-        type: string
-        default: ''
-      android16-6_12_susfs_branch_or_commit:
-        description: 'Enter SusFS Branch or commit hash for android16-6.12'
+        description: 'Android 13 / 5.15 的 SUSFS 分支或提交（留空=默认）'
         type: string
         default: ''
 
@@ -177,6 +231,37 @@ jobs:
             exit 1
           fi
           
+          # 用 workflow_dispatch 的功能开关覆盖 configs/ 里的默认值
+          filtered=$(jq -c \
+            --argjson susfs '${{ inputs.susfs }}' \
+            --argjson opt '${{ inputs.opt }}' \
+            --argjson ds '${{ inputs.ds }}' \
+            --argjson bbg '${{ inputs.bbg }}' \
+            --argjson bbr '${{ inputs.bbr }}' \
+            --argjson bbr3 '${{ inputs.bbr3 }}' \
+            --argjson ttl '${{ inputs.ttl }}' \
+            --argjson ip_set '${{ inputs.ip_set }}' \
+            --argjson unicode '${{ inputs.unicode }}' \
+            --argjson ntsync '${{ inputs.ntsync }}' \
+            --argjson sdp900ma '${{ inputs.sdp900ma }}' \
+            --argjson use_blacklist '${{ inputs.use_module_blacklist }}' \
+            --argjson fixed_extra '${{ inputs.fixed_extra_patches }}' \
+            'map(
+              .susfs = $susfs
+              | .opt = $opt
+              | .ds = $ds
+              | .bbg = $bbg
+              | .bbr = $bbr
+              | .bbr3 = $bbr3
+              | .ttl = $ttl
+              | .ip_set = $ip_set
+              | .unicode = $unicode
+              | .ntsync = $ntsync
+              | .sdp900ma = $sdp900ma
+              | .fixed_extra_patches = $fixed_extra
+              | (if $use_blacklist then . else .blacklist_modules = "" end)
+            )' <<< "$filtered")
+
           echo "$filtered" | jq '.' > matrix.json
           echo "$ksu_options_normalized" > ksu_temp.json
           
@@ -269,11 +354,11 @@ jobs:
           )
           
           declare -A user_inputs=(
-            ["android12-5.10"]="${{ inputs.android12-5_10_susfs_branch_or_commit }}"
+            ["android12-5.10"]=""
             ["android13-5.15"]="${{ inputs.android13-5_15_susfs_branch_or_commit }}"
-            ["android14-6.1"]="${{ inputs.android14-6_1_susfs_branch_or_commit }}"
-            ["android15-6.6"]="${{ inputs.android15-6_6_susfs_branch_or_commit }}"
-            ["android16-6.12"]="${{ inputs.android16-6_12_susfs_branch_or_commit }}"
+            ["android14-6.1"]=""
+            ["android15-6.6"]=""
+            ["android16-6.12"]=""
           )
           
           mapfile -t active_keys < <(
@@ -481,11 +566,11 @@ jobs:
           
           # Display SUSFS config for each kernel version
           declare -A susfs_inputs=(
-            ["android12-5.10"]="${{ inputs.android12-5_10_susfs_branch_or_commit }}"
+            ["android12-5.10"]=""
             ["android13-5.15"]="${{ inputs.android13-5_15_susfs_branch_or_commit }}"
-            ["android14-6.1"]="${{ inputs.android14-6_1_susfs_branch_or_commit }}"
-            ["android15-6.6"]="${{ inputs.android15-6_6_susfs_branch_or_commit }}"
-            ["android16-6.12"]="${{ inputs.android16-6_12_susfs_branch_or_commit }}"
+            ["android14-6.1"]=""
+            ["android15-6.6"]=""
+            ["android16-6.12"]=""
           )
           
           declare -A step_hashes=(
@@ -688,6 +773,7 @@ jobs:
           op_config_json: ${{ steps.prepare_config.outputs.config_json }}
           ksu_type: ${{ matrix.ksu_type }}
           ksu_branch_or_hash: ${{ matrix.ksu_resolved_hash }}
+          include_ksu: ${{ inputs.include_ksu }}
           susfs_commit_hash_or_branch: ${{ matrix.susfs_resolved_hash }}
           optimize_level: ${{ inputs.optimize_level }}
           mlgo: ${{ inputs.mlgo }}
@@ -885,7 +971,7 @@ jobs:
 
       - name: Download KSUN Manager
         uses: nullptr-t-oss/composite_actions/fetch_ksu_manager@main
-        if: ${{ fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type == 'KSUN' }}
+        if: ${{ inputs.include_ksu && fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type == 'KSUN' }}
         with:
           ksu-type: ksun
           dist-dir: ./downloaded-artifacts
@@ -894,7 +980,7 @@ jobs:
 
       - name: Download KSU Manager
         uses: nullptr-t-oss/composite_actions/fetch_ksu_manager@main
-        if: ${{ fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type == 'KSU' }}
+        if: ${{ inputs.include_ksu && fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type == 'KSU' }}
         with:
           ksu-type: ksu
           dist-dir: ./downloaded-artifacts

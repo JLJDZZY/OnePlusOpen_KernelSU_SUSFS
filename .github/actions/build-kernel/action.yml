@@ -18,6 +18,11 @@ inputs:
     required: false
     type: string
     default: ""
+  include_ksu:
+    description: '是否将 KernelSU 内置进内核（使用 init_boot 的 KernelSU LKM 时请关闭）'
+    required: false
+    type: string
+    default: 'true'
   susfs_commit_hash_or_branch:
     description: 'SUSFS branch or commit hash (empty = auto-detect by kernel version)'
     required: false
@@ -906,6 +911,7 @@ runs:
         echo "::endgroup::"
 
     - name: Clean Up ABI Protected Exports
+      if: ${{ env.OP_FIXED_EXTRA_PATCHES == 'true' }}
       shell: bash
       run: |
         echo "::group::Clean Up ABI Protected Exports"
@@ -917,7 +923,7 @@ runs:
 
     - name: Add KernelSU Next
       shell: bash
-      if: ${{ inputs.ksu_type == 'KSUN' }}
+      if: ${{ inputs.ksu_type == 'KSUN' && inputs.include_ksu == 'true' }}
       run: |
         set -euo pipefail
         echo "::group::Add KernelSU Next"
@@ -979,7 +985,7 @@ runs:
 
     - name: Add KernelSU
       shell: bash
-      if: ${{ inputs.ksu_type == 'KSU' }}
+      if: ${{ inputs.ksu_type == 'KSU' && inputs.include_ksu == 'true' }}
       run: |
         set -euo pipefail
         echo "::group::Add KernelSU"
@@ -1306,6 +1312,7 @@ runs:
         echo "::endgroup::"
 
     - name: Apply Other Patches
+      if: ${{ env.OP_FIXED_EXTRA_PATCHES == 'true' }}
       shell: bash
       run: |
         set -euo pipefail
@@ -1583,6 +1590,7 @@ runs:
         fi
 
     - name: Add Tmpfs Support
+      if: ${{ env.OP_FIXED_EXTRA_PATCHES == 'true' }}
       shell: bash
       run: |
         set -euo pipefail
@@ -1627,6 +1635,7 @@ runs:
         echo "::endgroup::"
 
     - name: Enable Important Net Schedulers (qdisc)
+      if: ${{ env.OP_FIXED_EXTRA_PATCHES == 'true' }}
       shell: bash
       run: |
         set -euo pipefail
@@ -1750,6 +1759,7 @@ runs:
         echo "::endgroup::"
 
     - name: Add Build based configs
+      if: ${{ env.OP_FIXED_EXTRA_PATCHES == 'true' }}
       shell: bash
       run: |
         set -euo pipefail
@@ -1807,6 +1817,7 @@ runs:
         sed -i '/obj-y.*gpueb/d' "$COMMON_KERNEL_FOLDER/drivers/gpu/mediatek/Makefile"
 
     - name: Apply Fake config.gz patch
+      if: ${{ env.OP_FIXED_EXTRA_PATCHES == 'true' }}
       shell: bash
       run: |
         set -euo pipefail
@@ -1828,6 +1839,7 @@ runs:
         echo "CONFIG_FAKE_DISABLE=${CONFIG_STRING}" >> $GITHUB_ENV
     
     - name: Disable Vendor / Kernel Modules
+      if: ${{ env.OP_FIXED_EXTRA_PATCHES == 'true' }}
       shell: bash
       run: |
         set -euo pipefail
@@ -2083,8 +2095,8 @@ runs:
         set -o pipefail
         
         if [ "${{ inputs.debug }}" == "true" ]; then
-          make V=1 LD="$COMMON_KERNEL_FOLDER/ld-wrapper" HOSTLD="$COMMON_KERNEL_FOLDER/ld-wrapper" -j"$(nproc --all)" O="$OUT" KCFLAGS="$KCFLAGS" KCPPFLAGS="$KCPPFLAGS" CONFIG_FAKE_DISABLE="$CONFIG_FAKE_DISABLE" Image modules 2>&1 | tee build.log
-          make V=1 LD="$COMMON_KERNEL_FOLDER/ld-wrapper" HOSTLD="$COMMON_KERNEL_FOLDER/ld-wrapper" -j"$(nproc --all)" O="$COMMON_KERNEL_FOLDER/out" KCFLAGS="$KCFLAGS" KCPPFLAGS="$KCPPFLAGS" CONFIG_FAKE_DISABLE="$CONFIG_FAKE_DISABLE" INSTALL_MOD_PATH="$COMMON_KERNEL_FOLDER/out/install" modules_install 2>&1 | tee install.log
+          make V=1 LD="$COMMON_KERNEL_FOLDER/ld-wrapper" HOSTLD="$COMMON_KERNEL_FOLDER/ld-wrapper" -j"$(nproc --all)" O="$OUT" KCFLAGS="$KCFLAGS" KCPPFLAGS="$KCPPFLAGS" CONFIG_FAKE_DISABLE="${CONFIG_FAKE_DISABLE:-}" Image modules 2>&1 | tee build.log
+          make V=1 LD="$COMMON_KERNEL_FOLDER/ld-wrapper" HOSTLD="$COMMON_KERNEL_FOLDER/ld-wrapper" -j"$(nproc --all)" O="$COMMON_KERNEL_FOLDER/out" KCFLAGS="$KCFLAGS" KCPPFLAGS="$KCPPFLAGS" CONFIG_FAKE_DISABLE="${CONFIG_FAKE_DISABLE:-}" INSTALL_MOD_PATH="$COMMON_KERNEL_FOLDER/out/install" modules_install 2>&1 | tee install.log
           
           cp build.log "$DEBUG_ARTIFACTS_FOLDER/build.log"
           cp install.log "$DEBUG_ARTIFACTS_FOLDER/install.log"
@@ -2095,7 +2107,7 @@ runs:
           
           ls -la "$DEBUG_ARTIFACTS_FOLDER"
         else
-          make LD="$COMMON_KERNEL_FOLDER/ld-wrapper" HOSTLD="$COMMON_KERNEL_FOLDER/ld-wrapper" -j"$(nproc --all)" O="$OUT" KCFLAGS="$KCFLAGS" KCPPFLAGS="$KCPPFLAGS" CONFIG_FAKE_DISABLE="$CONFIG_FAKE_DISABLE" Image 2>&1 | tee build.log
+          make LD="$COMMON_KERNEL_FOLDER/ld-wrapper" HOSTLD="$COMMON_KERNEL_FOLDER/ld-wrapper" -j"$(nproc --all)" O="$OUT" KCFLAGS="$KCFLAGS" KCPPFLAGS="$KCPPFLAGS" CONFIG_FAKE_DISABLE="${CONFIG_FAKE_DISABLE:-}" Image 2>&1 | tee build.log
         fi
         
         BUILD_END=$(date +%s)

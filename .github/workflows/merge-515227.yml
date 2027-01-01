@@ -41,7 +41,7 @@ jobs:
           git read-tree "$TREE"
           while IFS= read -r f; do
             [ -z "$f" ] && continue
-            if [ "$f" = "fs/f2fs/sysfs.c" ]; then
+            if [ "$f" = "fs/f2fs/sysfs.c" ] || [ "$f" = "fs/f2fs/xattr.c" ]; then
               src=ack/android13-5.15-lts
             else
               src=HEAD

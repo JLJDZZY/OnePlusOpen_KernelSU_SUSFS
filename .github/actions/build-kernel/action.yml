@@ -1709,12 +1709,22 @@ runs:
         cd "$COMMON_KERNEL_FOLDER"
         
         echo "Applying patch to enable SYSVIPC without breaking ABI"
+        upstream_sysvipc_patch="$KERNEL_PATCHES_FOLDER/common/droidspaces/fix_sysvipc_kabi_1_2_3.patch"
+        oneplus_sysvipc_patch="$GITHUB_WORKSPACE/.github/scripts/patches/droidspaces/fix_sysvipc_kabi_oneplus_5.15.patch"
         case "$OP_BRANCH" in
           wild/sm8850|wild/sm8845)
             patch -p1 --forward < "$KERNEL_PATCHES_FOLDER/common/droidspaces/fix_sysvipc_kabi_a16-6.12.patch"
             ;;
           wild/sm8550|wild/sm7550)
-            patch -p1 --forward < "$KERNEL_PATCHES_FOLDER/common/droidspaces/fix_sysvipc_kabi_1_2_3.patch"
+            if patch -p1 --dry-run --forward < "$upstream_sysvipc_patch"; then
+              patch -p1 --forward < "$upstream_sysvipc_patch"
+            else
+              echo "Upstream SYSVIPC KABI patch does not match this tree; applying the OnePlus compatibility patch (slot 1 is used by user_dumpable)."
+              patch -p1 --forward < "$oneplus_sysvipc_patch"
+            fi
+            grep -qE 'ANDROID_KABI_USE\([0-9]+, struct sysv_sem sysvsem\)' include/linux/sched.h
+            grep -q 'struct sysv_shm sysvshm' include/linux/sched.h
+            ! grep -qE '^[[:space:]]*struct sysv_(sem|shm)[[:space:]]' include/linux/sched.h
             ;;
           wild/sm8450|wild/sm8475|wild/mt6895|wild/mt6983|wild/mt6789)
             if [ "$ANDROID_VER" = "android12" ] && [ "$KERNEL_VER" = "5.10" ]; then

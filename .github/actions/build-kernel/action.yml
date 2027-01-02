@@ -1903,6 +1903,11 @@ runs:
           patch -p1 < "$KERNEL_PATCHES_FOLDER/common/vendor_modules/0001-Support-conditional-vendor-modules-blacklisting-6.1-and-above.patch"
         fi
         
+    - name: Apply lz4k_oplus ZRAM patch
+      shell: bash
+      run: |
+        bash "$GITHUB_WORKSPACE/.github/scripts/apply-lz4k-oplus.sh"
+
     - name: Build Kernel
       id: build_kernel_step
       shell: bash

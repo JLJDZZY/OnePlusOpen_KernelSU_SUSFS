@@ -5,6 +5,20 @@ Release tags follow `<SUSFS version>-r<N>`; download builds from [Releases](http
 
 ## Unreleased
 
+## 2027-01-02 — fork: 5.15.227 + lz4k_oplus
+
+### Added
+- `kernel-5.15.227` source-snapshot branch: first-stage three-way merge of OnePlus 5.15.197 + Android common `android13-5.15-lts` (5.15.227).
+- Workflow step `Apply lz4k_oplus ZRAM patch` (before `Build Kernel`): clones `SukiSU_patch`, copies `other/zram/lz4k_oplus/` to `lib/lz4k_oplus/`, applies `lz4k_oplus.patch` with minimal conflict adaptation, and enables `CONFIG_CRYPTO_LZ4K_OPLUS=y` + `CONFIG_ZRAM_DEF_COMP_LZ4K_OPLUS=y`.
+
+### Changed
+- Default Actions target: `OPEN-COS17-5.15.227`; `OPEN-COS17-5.15.197` kept as a compatibility alias only.
+- Default build: optional patches and built-in KernelSU off → `5.15.227-android13-OPEN-STOCK`.
+
+### Known limitations
+- 12 conflicts from the first-stage merge still contain the OnePlus 5.15.197 file contents; see README for the list.
+
+
 ### Added
 - Credits to **WildKernels** (fatalcoder524 & contributors), the original project this is based on: README credits and release notes.
 

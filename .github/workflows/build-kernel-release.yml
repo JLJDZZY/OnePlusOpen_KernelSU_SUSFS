@@ -13,15 +13,15 @@ on:
         type: boolean
         default: false
       op_model:
-        description: '内核目标：OPEN-COS17-5.15.197（ColorOS 17）、OPEN-COS16-5.15.180（ColorOS 16）、ALL（全部）、android13-5.15（按 KMI 筛选）'
+        description: '内核目标：OPEN-COS17-5.15.227（ColorOS 17）、OPEN-COS16-5.15.180（ColorOS 16）、ALL（全部）、android13-5.15（按 KMI 筛选）'
         required: true
         type: choice
         options:
-          - OPEN-COS17-5.15.197
+          - OPEN-COS17-5.15.227
           - OPEN-COS16-5.15.180
           - ALL
           - android13-5.15
-        default: OPEN-COS17-5.15.197
+        default: OPEN-COS17-5.15.227
       ksu_options:
         description: '内置 KernelSU 的构建选项（JSON）：KernelSU Next 用 [{"type":"ksun","hash":"dev"}]；KernelSU 用 [{"type":"ksu","hash":"main"}]。仅在内置 KernelSU 开启时生效'
         required: true
@@ -189,7 +189,7 @@ jobs:
           jq_filter="."
           
           case "$input" in
-            OPEN-COS17-5.15.197|OPEN-5.15.197|A17)
+            OPEN-COS17-5.15.227|OPEN-COS17-5.15.197|OPEN-5.15.197|A17)
               jq_filter="map(select(.model == \"OP-OPEN\" and .os_version == \"A17\"))"
               ;;
             OPEN-COS16-5.15.180|OPEN-5.15.180|A16)
@@ -1148,7 +1148,7 @@ jobs:
             kernel_uname_display=$(printf ', %s' "${uname_list[@]}")
             kernel_uname_display="${kernel_uname_display:2}"
           else
-            kernel_uname_display='`5.15.197-android13-OPEN-SUSFS`'
+            kernel_uname_display='`5.15.227-android13-OPEN-STOCK`'
           fi
 
           if [ ${#device_info[@]} -eq 0 ]; then
@@ -1162,9 +1162,10 @@ jobs:
           
           ## 📜 Changelog
           
-          - **ColorOS 17 support**: kernel \`android13-5.15.197\` built from [Enawba/android_kernel_common_oneplus_sm8550](https://github.com/Enawba/android_kernel_common_oneplus_sm8550/tree/oneplus/sm8550_c_17.0.0_oneplus_open) (\`sm8550_c_17.0.0_oneplus_open\`).
+          - **ColorOS 17 support**: kernel \`android13-5.15.227\` built from the [kernel-5.15.227](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS/tree/kernel-5.15.227) source snapshot branch in this fork.
           - New **OPEN-SUSFS** AnyKernel3 installer banner and kernel string.
-          - Build targets renamed to \`OPEN-COS17-5.15.197\` (default) and \`OPEN-COS16-5.15.180\`.
+          - Build target \`OPEN-COS17-5.15.227\` (default); \`OPEN-COS17-5.15.197\` remains a compatibility alias.
+          - lz4k_oplus ZRAM patch applied before build (\`CONFIG_CRYPTO_LZ4K_OPLUS=y\`, \`CONFIG_ZRAM_DEF_COMP_LZ4K_OPLUS=y\`).
           - SUSFS $SUSFS_BASE_VERSION.
           - Compiler optimizations (${{ inputs.optimize_level }}${MLGO_CHANGELOG}).
           

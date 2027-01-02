@@ -62,7 +62,7 @@ outputs:
     description: 'Full kernel version string'
     value: ${{ steps.save_metadata.outputs.kernel_version }}
   kernel_uname:
-    description: 'Short kernel uname -r string (e.g. 5.15.197-android13-OPEN-SUSFS)'
+    description: 'Short kernel uname -r string (e.g. 5.15.227-android13-OPEN-STOCK)'
     value: ${{ steps.collect_stats.outputs.kernel_uname }}
   mlgo_applied:
     description: 'true if the MLGO regalloc advisor flag was accepted by clang and used for the build'

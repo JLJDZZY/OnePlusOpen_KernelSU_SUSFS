@@ -8,6 +8,11 @@ PATCH_FILE="$PATCH_DIR/other/zram/zram_patch/5.15/lz4k_oplus.patch"
 SRC_DIR="$PATCH_DIR/other/zram/lz4k_oplus"
 
 echo "::group::Apply lz4k_oplus ZRAM patch"
+if [ "${KERNEL_FULL_VER:-}" != "android13-5.15.227" ]; then
+  echo "lz4k_oplus patch is wired for android13-5.15.227 only (KERNEL_FULL_VER=${KERNEL_FULL_VER:-unknown}); skipping."
+  exit 0
+fi
+
 rm -rf "$PATCH_DIR"
 git clone --depth 1 https://github.com/SukiSU-Nova/SukiSU_patch.git "$PATCH_DIR"
 echo "SukiSU_patch commit: $(git -C "$PATCH_DIR" rev-parse HEAD)"

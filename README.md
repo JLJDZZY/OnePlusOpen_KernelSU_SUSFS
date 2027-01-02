@@ -1,12 +1,12 @@
 <div align="center">
 
-# OnePlus Open KernelSU + SUSFS
+# OnePlus Open KernelSU + SUSFS（JLJDZZY fork）
 
-[![Device](https://img.shields.io/badge/Device-OnePlus%20Open%20(SM8550)-red)](https://github.com/Enawba/OnePlusOpen_KernelSU_SUSFS)
+[![Device](https://img.shields.io/badge/Device-OnePlus%20Open%20(SM8550)-red)](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS)
 [![KernelSU-Next](https://img.shields.io/badge/KernelSU_Next-Supported-green)](https://kernelsu-next.github.io/webpage/)
 [![KernelSU](https://img.shields.io/badge/KernelSU-Supported-green)](https://kernelsu.org/)
 [![SUSFS](https://img.shields.io/badge/SUSFS-Integrated-orange?logo=gitlab)](https://gitlab.com/simonpunk/susfs4ksu)
-[![Releases](https://img.shields.io/github/v/release/Enawba/OnePlusOpen_KernelSU_SUSFS?label=Latest%20Release)](https://github.com/Enawba/OnePlusOpen_KernelSU_SUSFS/releases)
+[![Actions](https://img.shields.io/badge/GitHub%20Actions-builds-green?logo=githubactions&logoColor=white)](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS/actions)
 
 </div>
 
@@ -27,9 +27,39 @@ Flashing a custom kernel carries a risk of bootloops or data loss. Please make s
 
 ---
 
+---
+
+## 🔧 本 fork 当前状态（JLJDZZY）
+
+- **ColorOS 17 目标**：默认 `OPEN-COS17-5.15.227`；源码为同仓库 [`kernel-5.15.227`](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS/tree/kernel-5.15.227) 分支快照。
+- **内核版本**：`5.15.227`（Android common `android13-5.15-lts`）。`5.15.227` 是 5.15 的最后一个版本，kernel.org 已标记 EOL。
+- **合并状态**：第一阶段合并。12 个冲突文件保留 OnePlus 5.15.197 原文件；`fs/f2fs/sysfs.c`、`fs/f2fs/xattr.c` 取 5.15.227 版本；`fs/f2fs/segment.c` 移除了对未引入的 `f2fs_submit_all_merged_ipu_writes()` 的调用。
+- **默认构建**：全部可选补丁和 `include_ksu` 均为 `false`，输出 `uname -r` 为 `5.15.227-android13-OPEN-STOCK`。纯净 5.15.227 已实测开机；加入 `lz4k_oplus` 的构建尚未真机验证。
+- **lz4k_oplus**：构建前由 workflow 自动应用 [SukiSU_patch 的 lz4k_oplus 补丁](https://github.com/SukiSU-Nova/SukiSU_patch/blob/main/other/zram/zram_patch/5.15/lz4k_oplus.patch)：复制 `other/zram/lz4k_oplus/` 到 `lib/lz4k_oplus/`，并启用 `CONFIG_CRYPTO_LZ4K_OPLUS=y`、`CONFIG_ZRAM_DEF_COMP_LZ4K_OPLUS=y`。该步骤仅对 `android13-5.15.227` 目标生效。
+
+<details>
+<summary>仍保留 OnePlus 5.15.197 的 12 个冲突文件</summary>
+
+```text
+Documentation/arm64/silicon-errata.rst
+android/abi_gki_aarch64.xml
+drivers/android/binder.c
+drivers/hid/hid-magicmouse.c
+drivers/hid/hid-multitouch.c
+fs/exfat/dir.c
+fs/f2fs/data.c
+fs/f2fs/file.c
+kernel/fork.c
+mm/rmap.c
+mm/workingset.c
+net/xfrm/xfrm_input.c
+```
+
+</details>
+
 ## 📱 Device Information & Compatibility
 
-This repository builds **OnePlus Open** GKI AnyKernel3 packages (**OPEN-SUSFS Kernel** by [Enawba](https://github.com/Enawba)) based on OnePlus Official Sources (`OnePlusOSS`), with the ColorOS 17 kernel tree maintained at [Enawba/android_kernel_common_oneplus_sm8550](https://github.com/Enawba/android_kernel_common_oneplus_sm8550).
+This repository builds **OnePlus Open** GKI AnyKernel3 packages from the [`kernel-5.15.227`](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS/tree/kernel-5.15.227) source-snapshot branch in this fork. The snapshot is a first-stage merge of Enawba's OnePlus 5.15.197 tree and Android common `android13-5.15-lts` (5.15.227); the workflow/build framework comes from [Enawba/OnePlusOpen_KernelSU_SUSFS](https://github.com/Enawba/OnePlusOpen_KernelSU_SUSFS).
 
 | Property | Value |
 |---|---|
@@ -37,8 +67,8 @@ This repository builds **OnePlus Open** GKI AnyKernel3 packages (**OPEN-SUSFS Ke
 | **Supported Models** | `CPH2551` |
 | **SoC / Platform** | Qualcomm Snapdragon 8 Gen 2 (`SM8550` / `kalama`) |
 | **Kernel KMI** | `android13-5.15` |
-| **Supported ROMs** | Stock ColorOS 17 (5.15.197), ColorOS / OxygenOS 16 (5.15.180) |
-| **Kernel `uname`** | `<kernel>-android13-OPEN-SUSFS` |
+| **Supported ROMs** | Stock ColorOS 17 (5.15.227 first-stage merge), ColorOS / OxygenOS 16 (5.15.180) |
+| **Kernel `uname`** | `5.15.227-android13-OPEN-STOCK` (default build) |
 
 ### Supported Kernel Versions
 
@@ -46,7 +76,7 @@ This repository builds **OnePlus Open** GKI AnyKernel3 packages (**OPEN-SUSFS Ke
 
 | Build target | ROM | Kernel Version | Source Tree |
 |---|---|---|---|
-| `OPEN-COS17-5.15.197` (default) | ColorOS 17 | `android13-5.15.197` | [Enawba/android_kernel_common_oneplus_sm8550](https://github.com/Enawba/android_kernel_common_oneplus_sm8550/tree/oneplus/sm8550_c_17.0.0_oneplus_open) *(5.15.180 → 5.15.197 merge from the OnePlus 11 / 12R `android13-5.15-2026-03` tree)* |
+| `OPEN-COS17-5.15.227` (default) | ColorOS 17 | `android13-5.15.227` | [kernel-5.15.227](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS/tree/kernel-5.15.227) *(OnePlus 5.15.197 + `android13-5.15-lts` 5.15.227, first-stage merge)* |
 | `OPEN-COS16-5.15.180` | ColorOS / OxygenOS 16 | `android13-5.15.180` | `OnePlusOSS/android_kernel_common_oneplus_sm8550` (`oneplus/sm8550_b_16.0.0_oneplus_open`) |
 
 > **Note:** Always verify your running kernel (`uname -r`) matches the target ZIP version before flashing. Do not flash an older kernel sublevel than your installed firmware.
@@ -55,13 +85,35 @@ This repository builds **OnePlus Open** GKI AnyKernel3 packages (**OPEN-SUSFS Ke
 
 ---
 
+### Actions 选项
+
+在 `Actions → 构建并发布 OnePlus Open 内核 → Run workflow` 中：
+
+| 选项 | 默认 | 说明 |
+|---|---|---|
+| `op_model` | `OPEN-COS17-5.15.227` | 目标选择；旧的 `OPEN-COS17-5.15.197` 仍作为兼容别名被识别 |
+| `include_ksu` | `false` | 是否把 KernelSU 内置进内核；使用 init_boot 的 KernelSU LKM 时必须为 false |
+| `ksu_options` | `[{"type":"ksun","hash":"dev"}]` | 内置 KernelSU 时的构建源 |
+| `susfs` / `opt` / `ds` / `bbg` / `bbr` / `bbr3` / `ttl` / `ip_set` / `unicode` / `ntsync` / `sdp900ma` | 全部 `false` | 可选的内核功能开关 |
+| `use_module_blacklist` | `false` | 是否启用原 Oplus vendor 模块黑名单 |
+| `fixed_extra_patches` | `false` | 是否启用那批固定附加补丁（ABI 清理、gki_ptrace、module overlay、tmpfs、qdisc、Fake config.gz、vendor 模块过滤） |
+| `optimize_level` | `O2` | `O2` 或 `O3` |
+| `mlgo` | `false` | MLGO 编译优化（原厂 Clang 不支持时会自动跳过） |
+| `clean_build` | `false` | 不使用 ccache 的干净构建 |
+| `debug` | `false` | 输出调试日志与中间产物 |
+| `mirror_toolchains` | `false` | 首次在 fork 里构建时请设为 `true` |
+| `build_timestamp` | 空 | 写入 uname 的自定义构建时间 |
+| `android13-5_15_susfs_branch_or_commit` | 空 | SUSFS 的 5.15 分支或 commit |
+
+> `lz4k_oplus` 没有单独的开关：当 `KERNEL_FULL_VER` 为 `android13-5.15.227` 时，步骤会在 `Build Kernel` 之前自动执行。
+
 ## 🔗 Additional Resources
 
-- 🏠 [Project Repository](https://github.com/Enawba/OnePlusOpen_KernelSU_SUSFS)
+- 🏠 [Project Repository](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS)
 - 📝 [Changelog](CHANGELOG.md)
-- 📦 [Releases (AnyKernel3 ZIPs)](https://github.com/Enawba/OnePlusOpen_KernelSU_SUSFS/releases)
+- 📦 [Actions builds / artifacts](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS/actions)
 - 🐺 [WildKernels OnePlus_KernelSU_SUSFS (original project)](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS) · [WildKernels Kernel Patches](https://github.com/WildKernels/kernel_patches)
-- 🌿 [COS 17 Kernel Source (5.15.197)](https://github.com/Enawba/android_kernel_common_oneplus_sm8550/tree/oneplus/sm8550_c_17.0.0_oneplus_open)
+- 🌿 [COS 17 Kernel Source (5.15.227 snapshot)](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS/tree/kernel-5.15.227)
 - ⚡ [Kernel Flasher](https://github.com/fatalcoder524/KernelFlasher)
 - 🔧 [KernelSU-Next Manager](https://github.com/KernelSU-Next/KernelSU-Next/releases) / [KernelSU Manager](https://github.com/tiann/KernelSU/releases)
 - 🥷 [SUSFS Userspace Module](https://github.com/sidex15/ksu_module_susfs/releases)
@@ -96,7 +148,7 @@ This repository builds **OnePlus Open** GKI AnyKernel3 packages (**OPEN-SUSFS Ke
 - Existing root access (Magisk / KernelSU / APatch) to flash via Kernel Flasher
 
 ### Steps (via Kernel Flasher)
-1. Download the matching `AK3_OP-OPEN_*.zip` for your Android & kernel version from [Releases](https://github.com/Enawba/OnePlusOpen_KernelSU_SUSFS/releases).
+1. Download the matching `AK3_OP-OPEN_*.zip` for your Android & kernel version from the latest [Actions run](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS/actions).
 2. If migrating from another root method:
    - **Magisk:** Perform a complete Magisk uninstall **after** flashing the AnyKernel3 ZIP.
    - **KernelSU LKM (`init_boot`/`boot` patched):** Restore stock `init_boot.img` / `boot.img` first so LKM does not conflict with GKI KernelSU.
@@ -109,7 +161,7 @@ This repository builds **OnePlus Open** GKI AnyKernel3 packages (**OPEN-SUSFS Ke
 
 ## 🌟 Credits
 
-**OPEN-SUSFS Kernel** is built and maintained by **[Enawba](https://github.com/Enawba)** — [Enawba/OnePlusOpen_KernelSU_SUSFS](https://github.com/Enawba/OnePlusOpen_KernelSU_SUSFS).
+**OPEN-SUSFS Kernel** is built and maintained by **[Enawba](https://github.com/Enawba)** — [Enawba/OnePlusOpen_KernelSU_SUSFS](https://github.com/Enawba/OnePlusOpen_KernelSU_SUSFS). 本 fork 的 5.15.227 / lz4k_oplus 改动由 JLJDZZY 维护。
 
 This project is based on **[WildKernels/OnePlus_KernelSU_SUSFS](https://github.com/WildKernels/OnePlus_KernelSU_SUSFS)** by **fatalcoder524 and the WildKernels contributors**. The build framework, CI workflows, compatibility layer, kernel patches ([WildKernels/kernel_patches](https://github.com/WildKernels/kernel_patches)) and the AnyKernel3 installer ([WildKernels/AnyKernel3](https://github.com/WildKernels/AnyKernel3)) all come from their work. Huge thanks to them.
 
@@ -138,4 +190,4 @@ This project is based on **[WildKernels/OnePlus_KernelSU_SUSFS](https://github.c
 
 ## 💬 Support
 
-If you encounter any issues specific to these OnePlus Open builds, open an issue in [Enawba/OnePlusOpen_KernelSU_SUSFS](https://github.com/Enawba/OnePlusOpen_KernelSU_SUSFS/issues).
+If you encounter any issues specific to these OnePlus Open builds, open an issue in [JLJDZZY/OnePlusOpen_KernelSU_SUSFS](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS/issues).

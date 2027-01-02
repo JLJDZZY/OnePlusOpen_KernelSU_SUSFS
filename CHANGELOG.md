@@ -5,6 +5,10 @@ Release tags follow `<SUSFS version>-r<N>`; download builds from [Releases](http
 
 ## Unreleased
 
+- Added native A17/OP-OPEN vendor Hybridswap ZRAM integration: rebuilds `oplus_bsp_hybridswap_zram.ko` from a pinned OnePlusOSS source snapshot, maps `lz4` to `lz4k_oplus` inside the vendor driver, verifies A17 stock symbol versions/dependencies, and injects an on-device `vendor_dlkm` module patcher into the AnyKernel3 ZIP.
+- The A17 installer modifies only `/vendor_dlkm/lib/modules/oplus_bsp_hybridswap_zram.ko`; it does not replace the ColorOS nandswap script or disable Hybridswap. The previous KernelSU script-replacement module is obsolete and should be uninstalled.
+- Known limitation: OnePlusOSS has not published SM8550 ColorOS 17/A17 hybridswap sources; the rebuild uses the latest public A16 source configured and verified against the A17 stock module's KMI, feature set, and panel callback ABI.
+
 ## 2027-01-02 — fork: 5.15.227 + lz4k_oplus
 
 ### Added

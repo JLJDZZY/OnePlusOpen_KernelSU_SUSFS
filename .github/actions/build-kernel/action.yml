@@ -2146,6 +2146,25 @@ runs:
         echo "============================================"
         echo "::endgroup::"
 
+    - name: Build OPlus hybridswap zram vendor module
+      if: ${{ env.OP_MODEL == 'OP-OPEN' && env.OP_OS_VERSION == 'A17' }}
+      shell: bash
+      env:
+        VENDOR_SRC: ${{ env.CONFIG_FOLDER }}/vendor/oplus/kernel/mm/hybridswap_zram
+        COMMON_KERNEL: ${{ env.COMMON_KERNEL_FOLDER }}
+        OUT: ${{ env.COMMON_KERNEL_FOLDER }}/out
+        KCFLAGS: "-no-canonical-prefixes -fdiagnostics-color=never -Qunused-arguments -Wno-unused-command-line-argument -D__ANDROID_COMMON_KERNEL__ -Wno-error -pipe -O2"
+        KCPPFLAGS: "-DCONFIG_OPTIMIZE_INLINING"
+      run: |
+        set -euo pipefail
+        echo "::group::Build OPlus hybridswap zram vendor module"
+        grep -q '^CONFIG_CRYPTO_LZ4K_OPLUS=y$' "$OUT/.config" \
+          || { echo "::error::CONFIG_CRYPTO_LZ4K_OPLUS is not enabled in the final kernel .config"; exit 1; }
+        grep -q '^CONFIG_ZRAM_DEF_COMP_LZ4K_OPLUS=y$' "$OUT/.config" \
+          || { echo "::error::CONFIG_ZRAM_DEF_COMP_LZ4K_OPLUS is not enabled in the final kernel .config"; exit 1; }
+        bash "$GITHUB_WORKSPACE/.github/scripts/build-vendor-hybridswap-zram.sh" final
+        echo "::endgroup::"
+
     - name: 📊 ccache Post-Build Statistics
       id: ccache_stats
       if: ${{ success() && (inputs.clean == false || inputs.clean == 'false') }}
@@ -2355,6 +2374,19 @@ runs:
           echo "::error::Upstream AnyKernel3 branding still present after rebrand"
           grep -niE "wild ?kernels|thewildjames|weedman|t\.me/wild" anykernel.sh banner
           exit 1
+        fi
+
+        if [ "$OP_MODEL" = "OP-OPEN" ] && [ "$OP_OS_VERSION" = "A17" ]; then
+          MODULE_KO="$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/out/oplus_bsp_hybridswap_zram.ko"
+          if [ ! -f "$MODULE_KO" ]; then
+            echo "::error::OPlus hybridswap zram module was not built: $MODULE_KO"
+            exit 1
+          fi
+          bash "$GITHUB_WORKSPACE/.github/scripts/inject-oplus-vendor-dlkm.sh" "$AK3_FOLDER" "$MODULE_KO"
+          cp "$COMMON_KERNEL_FOLDER/out/.config" "$AK3_FOLDER/kernel.config"
+          cp "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/build.log" "$AK3_FOLDER/vendor-hybridswap-build.log"
+          cp "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/verify.log" "$AK3_FOLDER/vendor-hybridswap-verify.log"
+          cp "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/modinfo.txt" "$AK3_FOLDER/vendor-hybridswap.modinfo"
         fi
 
         ZIP_MODEL=$(echo "$OP_MODEL" | sed 's/-[0-9]\+\.[0-9]\+\.[0-9]\+$//')

@@ -79,7 +79,7 @@ restore_symvers() {
 trap restore_symvers EXIT
 
 VERIFY_COMMON_ARGS=()
-if [ "$MODE" = "final" ] && [ -f "$COMMON_SYMVERS" ]; then
+if [ "$MODE" = "final" ] && [ -s "$COMMON_SYMVERS" ] && grep -q 'module_layout' "$COMMON_SYMVERS"; then
     SYMVERS="$ROOT/.github/vendor-hybridswap/a17-vendor.symvers"
     VERIFY_COMMON_ARGS=(--common-symvers "$COMMON_SYMVERS")
     echo "==> Using Image Module.symvers + A17 vendor-module symbol table"

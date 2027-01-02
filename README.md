@@ -34,7 +34,7 @@ Flashing a custom kernel carries a risk of bootloops or data loss. Please make s
 - **ColorOS 17 目标**：默认 `OPEN-COS17-5.15.227`；源码为同仓库 [`kernel-5.15.227`](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS/tree/kernel-5.15.227) 分支快照。
 - **内核版本**：`5.15.227`（Android common `android13-5.15-lts`）。`5.15.227` 是 5.15 的最后一个版本，kernel.org 已标记 EOL。
 - **合并状态**：第一阶段合并。12 个冲突文件保留 OnePlus 5.15.197 原文件；`fs/f2fs/sysfs.c`、`fs/f2fs/xattr.c` 取 5.15.227 版本；`fs/f2fs/segment.c` 移除了对未引入的 `f2fs_submit_all_merged_ipu_writes()` 的调用。
-- **默认构建**：全部可选补丁关闭，`ksu_mode` 默认为“不内置 KernelSU”，输出 `uname -r` 为 `5.15.227-android13-Infinity`。纯净 5.15.227 已实测开机；加入 `lz4k_oplus` 的构建尚未真机验证。
+- **默认构建**：全部可选补丁关闭，`ksu_mode` 默认为“不内置 KernelSU”，输出 `uname -r` 为 `5.15.227-android13-Infinity`。纯净 5.15.227 已实测开机；`lz4k_oplus` crypto 已注册到内核，但原厂 nandswap 脚本仍写入 `lz4`，实际使用需按下文替代 vendor hybridswap 模块。
 - **lz4k_oplus**：构建前由 workflow 自动应用 [SukiSU_patch 的 lz4k_oplus 补丁](https://github.com/SukiSU-Nova/SukiSU_patch/blob/main/other/zram/zram_patch/5.15/lz4k_oplus.patch)：复制 `other/zram/lz4k_oplus/` 到 `lib/lz4k_oplus/`，并启用 `CONFIG_CRYPTO_LZ4K_OPLUS=y`、`CONFIG_ZRAM_DEF_COMP_LZ4K_OPLUS=y`。该步骤仅对 `android13-5.15.227` 目标生效。
 
 <details>
@@ -56,6 +56,36 @@ net/xfrm/xfrm_input.c
 ```
 
 </details>
+
+## 🧠 原生 `lz4k_oplus` 接入（A17 / OP-OPEN）
+
+设备上真正的 ZRAM 提供者是 `/vendor_dlkm/lib/modules/oplus_bsp_hybridswap_zram.ko`（OnePlus vendor 模块），不是 common 树里的 `drivers/block/zram` 或 `zram.ko`。因此只设置 `CONFIG_ZRAM_DEF_COMP="lz4k_oplus"` 不会改变设备行为：原厂 `/product/bin/init.oplus.nandswap.sh` 会在 `boot_completed` 阶段显式写入 `comp_algorithm=lz4`，然后才设置 `disksize`、`mkswap` 和 `swapon`。
+
+`fix/zram-native-init` 分支的处理方式：
+
+1. common Image 继续编入 `lz4k_oplus` crypto 算法（保持现有 `CONFIG_CRYPTO_LZ4K_OPLUS=y`）。
+2. 构建结束后，用一个固定到 OnePlusOSS A16 提交的 `vendor/oplus/kernel/mm/hybridswap_zram` 源码树重建 `oplus_bsp_hybridswap_zram.ko`；补丁仅把 `comp_algorithm_store()` 里用户态请求的 `"lz4"` 映射为 `"lz4k_oplus"`（前提是 `crypto_has_comp("lz4k_oplus")` 可用）。
+3. 构建脚本检查源码哈希、219 条 A17 原厂符号版本、218 条未解析符号、四个依赖模块以及关键 Hybridswap 函数；去掉 DWARF 但保留符号/重定位/`__versions`。
+4. AnyKernel3 刷机包内带一个设备端补丁器：读取当前活动槽的 `vendor_dlkm` ext4 镜像，只替换该 `.ko`，恢复 `root:root 0644` 和 `security.selinux=u:object_r:vendor_file:s0`，执行 `e2fsck` 并回读比对，然后用 `lptools` 替换活动槽的 `vendor_dlkm` 逻辑分区。原厂 `/product/bin/init.oplus.nandswap.sh`、`disksize`、swap、Hybridswap 参数和 `modules.load` 都不修改。
+
+限制与注意事项：
+
+- OnePlusOSS 目前没有公开 SM8550 的 ColorOS 17/A17 vendor hybridswap 源码，重建使用公开的最新 A16 源码；构建已对齐 A17 模块的 KMI/符号/功能开关和面板回调 ABI，但这仍是 A16 源码级替代，不能等同于拿到了 A17 原厂源码。
+- 该安装器只对 `OP-OPEN` + `A17` 构建生效；其它目标保持原打包行为。
+- 之前用于替换 `/product/bin/init.oplus.nandswap.sh` 的 KernelSU 模块 `oplus_zram_lz4k_oplus` 已废弃，刷入前请在 KernelSU 管理器卸载它，避免两套机制并存。
+- 刷机前备份 `boot`、`init_boot`、`vendor_boot` 和 `vendor_dlkm`。若刷入后异常，恢复原厂 `boot` 与原厂 `vendor_dlkm` 镜像即可回滚。
+
+刷入后验证：
+
+```sh
+su -c 'cat /sys/block/zram0/comp_algorithm'   # 应看到 [lz4k_oplus]
+su -c 'cat /sys/block/zram0/disksize'         # 应仍为 ColorOS 设置的容量
+su -c 'cat /proc/swaps'                       # 应有 /dev/block/zram0
+su -c 'dmesg | grep -iE "HYB_ZRAM|zram|nandswap"'
+su -c 'logcat -b all -d | grep -iE "avc: denied|nandswap|hybridswap"'
+```
+
+验证包/配置：最终 AnyKernel3 ZIP 内附带 `kernel.config`、`vendor-hybridswap-build.log`、`vendor-hybridswap-verify.log`、`vendor-hybridswap.modinfo` 和 `ZRAM-NATIVE.txt`。
 
 ## 📱 Device Information & Compatibility
 

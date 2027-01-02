@@ -85,7 +85,7 @@ su -c 'dmesg | grep -iE "HYB_ZRAM|zram|nandswap"'
 su -c 'logcat -b all -d | grep -iE "avc: denied|nandswap|hybridswap"'
 ```
 
-验证包/配置：最终 AnyKernel3 ZIP 内附带 `kernel.config`、`vendor-hybridswap-build.log`、`vendor-hybridswap-verify.log`、`vendor-hybridswap.modinfo` 和 `ZRAM-NATIVE.txt`。
+验证包/配置：最终 AnyKernel3 ZIP 内附带 `kernel.config`、`vendor-hybridswap-build.log`、`vendor-hybridswap-prepare.log`、`vendor-hybridswap-verify.log`、`vendor-hybridswap.modinfo` 和 `ZRAM-NATIVE.txt`。
 
 ## 📱 Device Information & Compatibility
 

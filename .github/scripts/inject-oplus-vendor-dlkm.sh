@@ -20,6 +20,9 @@ cp "$VENDOR_DIR/oplus-vendor-dlkm.sh" "$AK3_DIR/tools/oplus-vendor-dlkm.sh"
 chmod 0755 "$AK3_DIR/tools/oplus-vendor-dlkm.sh"
 
 tar -xzf "$VENDOR_DIR/e2fs-aarch64.tar.gz" -C "$AK3_DIR/tools"
+# Never ship macOS AppleDouble metadata if the tool archive was repacked on macOS.
+find "$AK3_DIR/tools/e2fs-aarch64" -name '._*' -delete
+rm -f "$AK3_DIR/tools/._e2fs-aarch64"
 chmod 0755 \
     "$AK3_DIR/tools/e2fs-aarch64/bin/debugfs" \
     "$AK3_DIR/tools/e2fs-aarch64/bin/e2fsck" \

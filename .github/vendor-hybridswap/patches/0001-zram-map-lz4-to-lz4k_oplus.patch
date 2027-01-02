@@ -1,0 +1,21 @@
+--- a/zram_drv.c
++++ b/zram_drv.c
+@@ -974,6 +974,18 @@
+ 	sz = strlen(compressor);
+ 	if (sz > 0 && compressor[sz - 1] == '\n')
+ 		compressor[sz - 1] = 0x00;
++
++	/*
++	 * ColorOS's stock nandswap service selects "lz4" for this device.
++	 * Keep that policy and the stock Hybridswap flow intact, but make
++	 * the OPlus zram device resolve the same request to the OPlus
++	 * lz4k_oplus crypto algorithm when the GKI kernel provides it.
++	 * This is local to the OPlus hybridswap zram device: it does not
++	 * change F2FS or other crypto users, disksize, reset or swap setup.
++	 */
++	if (!strcmp(compressor, "lz4") &&
++	    crypto_has_comp("lz4k_oplus", 0, 0) == 1)
++		strlcpy(compressor, "lz4k_oplus", sizeof(compressor));
+ 
+ 	if (!zcomp_available_algorithm(compressor))
+ 		return -EINVAL;

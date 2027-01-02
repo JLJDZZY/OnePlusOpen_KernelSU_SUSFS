@@ -1,0 +1,136 @@
+name: 验证 OPlus hybridswap zram 模块
+
+permissions:
+  contents: read
+  actions: read
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-vendor-module:
+    name: Build and verify oplus_bsp_hybridswap_zram.ko
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      OP_MODEL: OP-OPEN
+      OP_BRANCH: wild/sm8550
+      OP_OS_VERSION: A17
+      OP_MANIFEST: oneplus_open_5.15.227_c.xml
+
+    steps:
+      - name: Checkout repair branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=3 update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            aria2 bc build-essential ca-certificates clang curl \
+            dos2unix dwarves elfutils file flex bison jq kmod \
+            libdw-dev libelf-dev liblz4-tool libncurses-dev libssl-dev \
+            lld patch pigz python3 python3-requests rsync unzip zlib1g-dev
+          sudo apt-get clean
+
+      - name: Prepare source directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/OP-OPEN"
+          rm -rf "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram"
+
+      - name: Sync A17 manifest sources
+        uses: ./.github/actions/kernel-source-sync
+        with:
+          source_location: OP-OPEN
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          debug: false
+
+      - name: Configure and prepare common kernel
+        shell: bash
+        run: |
+          set -euo pipefail
+          CONFIG_DIR="$GITHUB_WORKSPACE/OP-OPEN"
+          KERNEL_DIR="$CONFIG_DIR/kernel_platform/common"
+          CONFIG_JSON="$GITHUB_WORKSPACE/configs/a17/OP-OPEN.json"
+          CLANG_BIN=$(jq -r .c_compiler "$CONFIG_JSON")
+          BUILD_TOOLS="$CONFIG_DIR/kernel_platform/prebuilts/kernel-build-tools/linux-x86/bin"
+          BUILD_TOOLS_MUSL="$CONFIG_DIR/kernel_platform/prebuilts/kernel-build-tools/linux_musl-x86/bin"
+
+          test -x "$CONFIG_DIR/$CLANG_BIN/clang"
+          export PATH="$CONFIG_DIR/$CLANG_BIN:$BUILD_TOOLS:$BUILD_TOOLS_MUSL:$PATH"
+          echo "$CONFIG_DIR/$CLANG_BIN" >> "$GITHUB_PATH"
+          echo "$BUILD_TOOLS" >> "$GITHUB_PATH"
+          echo "$BUILD_TOOLS_MUSL" >> "$GITHUB_PATH"
+
+          ANDROID_VERSION=$(jq -r .android_version "$CONFIG_JSON")
+          KERNEL_NAME=$(jq -r .uname "$CONFIG_JSON")
+          LOCALVERSION="-${ANDROID_VERSION}-${KERNEL_NAME}"
+          echo "Using LOCALVERSION=$LOCALVERSION"
+          echo "Using clang: $("$CONFIG_DIR/$CLANG_BIN/clang" --version | head -n1)"
+
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export CROSS_COMPILE=aarch64-linux-gnu-
+          export LLVM=1
+          export LLVM_IAS=1
+          export LD=ld.lld
+          export HOSTLD=ld.lld
+          export AR=llvm-ar
+          export NM=llvm-nm
+          export OBJCOPY=llvm-objcopy
+          export OBJDUMP=llvm-objdump
+          export STRIP=llvm-strip
+          export KCFLAGS="-no-canonical-prefixes -fdiagnostics-color=never -Qunused-arguments -Wno-unused-command-line-argument -D__ANDROID_COMMON_KERNEL__ -Wno-error -pipe -O2"
+          export KCPPFLAGS="-DCONFIG_OPTIMIZE_INLINING"
+
+          cd "$KERNEL_DIR"
+          : > .scmversion
+          sed -i 's/scm_version="$(scm_version --short)"/scm_version=""/' scripts/setlocalversion
+
+          make O=out gki_defconfig
+          scripts/config --file out/.config --set-str LOCALVERSION "$LOCALVERSION"
+          scripts/config --file out/.config -d LOCALVERSION_AUTO
+          scripts/config --file out/.config -e LTO_CLANG
+          scripts/config --file out/.config -d LTO_CLANG_NONE
+          scripts/config --file out/.config -d LTO_CLANG_FULL
+          scripts/config --file out/.config -e LTO_CLANG_THIN
+          scripts/config --file out/.config -e CC_OPTIMIZE_FOR_PERFORMANCE
+          scripts/config --file out/.config -d CC_OPTIMIZE_FOR_PERFORMANCE_O3
+          make O=out olddefconfig
+
+          grep -E '^CONFIG_(LOCALVERSION|LTO_CLANG|CFI_CLANG|MODVERSIONS|MODULE_UNLOAD|PREEMPT)' out/.config | head -30
+          make O=out -j"$(nproc)" KCFLAGS="$KCFLAGS" KCPPFLAGS="$KCPPFLAGS" modules_prepare
+
+      - name: Build and verify vendor module
+        shell: bash
+        env:
+          VENDOR_SRC: ${{ github.workspace }}/OP-OPEN/vendor/oplus/kernel/mm/hybridswap_zram
+          COMMON_KERNEL: ${{ github.workspace }}/OP-OPEN/kernel_platform/common
+          OUT: ${{ github.workspace }}/OP-OPEN/kernel_platform/common/out
+          KCFLAGS: "-no-canonical-prefixes -fdiagnostics-color=never -Qunused-arguments -Wno-unused-command-line-argument -D__ANDROID_COMMON_KERNEL__ -Wno-error -pipe -O2"
+          KCPPFLAGS: "-DCONFIG_OPTIMIZE_INLINING"
+        run: |
+          set -euo pipefail
+          bash "$GITHUB_WORKSPACE/.github/scripts/build-vendor-hybridswap-zram.sh" validation
+
+      - name: Upload validation artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vendor-hybridswap-validation
+          if-no-files-found: warn
+          path: |
+            build/vendor-hybridswap-zram/out/oplus_bsp_hybridswap_zram.ko
+            build/vendor-hybridswap-zram/build.log
+            build/vendor-hybridswap-zram/verify.log
+            build/vendor-hybridswap-zram/modinfo.txt
+            build/vendor-hybridswap-zram/zram_drv.diff
+            build/vendor-hybridswap-zram/orig/zram_drv.c
+            build/vendor-hybridswap-zram/patched/zram_drv.c
+            build/vendor-hybridswap-zram/kernel.config
+            build/vendor-hybridswap-zram/vendor-source.sha256

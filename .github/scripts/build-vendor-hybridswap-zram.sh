@@ -132,6 +132,16 @@ KO="$BUILD_DIR/src/oplus_bsp_hybridswap_zram.ko"
 [ -f "$KO" ] || { echo "built module not found: $KO" >&2; exit 1; }
 cp "$KO" "$BUILD_DIR/out/oplus_bsp_hybridswap_zram.ko"
 
+echo "==> Stripping DWARF debug sections (keeping symbols, relocations, __versions and BTF)"
+"$STRIP" --strip-debug "$BUILD_DIR/out/oplus_bsp_hybridswap_zram.ko"
+
+KO_SIZE="$(stat -c%s "$BUILD_DIR/out/oplus_bsp_hybridswap_zram.ko")"
+echo "==> Stripped module size: $KO_SIZE bytes"
+if [ "$KO_SIZE" -ge 1000000 ]; then
+    echo "error: module is too large for the OnePlus Open vendor_dlkm image: $KO_SIZE bytes" >&2
+    exit 1
+fi
+
 echo "==> Module metadata"
 modinfo "$BUILD_DIR/out/oplus_bsp_hybridswap_zram.ko" | tee "$BUILD_DIR/modinfo.txt"
 

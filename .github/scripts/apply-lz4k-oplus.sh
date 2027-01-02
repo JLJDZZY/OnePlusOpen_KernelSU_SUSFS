@@ -36,9 +36,6 @@ else
   echo "--- patch --dry-run -p1 -F 3 ---"
   patch -p1 --dry-run -F 3 < "$PATCH_FILE" || true
 
-  # lib/Kconfig 的 hunk 能干净命中：只应用这一处，其余文件按 .rej 上下文手工做最小修改。
-  git apply --include=lib/Kconfig "$PATCH_FILE"
-
   python3 - <<'PY'
 from pathlib import Path
 
@@ -48,8 +45,17 @@ def require(cond, msg):
         raise SystemExit("lz4k_oplus manual merge: " + msg)
 
 
-# --- lib/Kconfig: git apply --include=lib/Kconfig already added the source line.
-s = Path("lib/Kconfig").read_text()
+# --- lib/Kconfig: insert the source line directly. Do not use
+# `git apply --include=lib/Kconfig` here: when the kernel tree is nested inside
+# another git checkout (as in GitHub Actions), git prefixes the working tree
+# path before matching --include, so the filter silently skips this file.
+p = Path("lib/Kconfig")
+s = p.read_text()
+if 'source "lib/lz4k_oplus/Kconfig"' not in s:
+    anchor = "config BINARY_PRINTF\n"
+    require(s.count(anchor) == 1, "lib/Kconfig anchor not found")
+    s = s.replace(anchor, 'source "lib/lz4k_oplus/Kconfig"\n' + anchor, 1)
+    p.write_text(s)
 require('source "lib/lz4k_oplus/Kconfig"' in s, "lib/Kconfig missing source line")
 
 # --- lib/Makefile: original hunk expects LZ4K/LZ4KD lines that do not exist here.

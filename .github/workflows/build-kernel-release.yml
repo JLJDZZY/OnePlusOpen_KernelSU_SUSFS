@@ -452,24 +452,30 @@ jobs:
                 break
               fi
             done
-            
-            if [ "$susfs_base_version" = "unknown" ]; then
+
+            if [ ${#active_keys[@]} -eq 0 ]; then
+              # No SUSFS targets: make_release must still work. Use "nosusfs" as the release base.
+              susfs_base_version="nosusfs"
+              echo "ℹ️ No SUSFS targets enabled; release tag base = nosusfs."
+            elif [ "$susfs_base_version" = "unknown" ]; then
               echo "::error::Could not extract SUSFS_VERSION from susfs.h for any active GKI key. Cannot proceed with release."
               exit 1
             fi
-            
+
             # make_release=true: mismatch is a hard error — prevents wrong tag
-            for key in "${active_keys[@]}"; do
-              key_ver="${susfs_versions_per_key[$key]:-unknown}"
-              if [ "$key_ver" != "$susfs_base_version" ]; then
-                echo "::error::SUSFS version mismatch: '$key' has '$key_ver', expected '$susfs_base_version'. Align refs before releasing."
-                exit 1
-              fi
-            done
-            
+            if [ "$susfs_base_version" != "nosusfs" ]; then
+              for key in "${active_keys[@]}"; do
+                key_ver="${susfs_versions_per_key[$key]:-unknown}"
+                if [ "$key_ver" != "$susfs_base_version" ]; then
+                  echo "::error::SUSFS version mismatch: '$key' has '$key_ver', expected '$susfs_base_version'. Align refs before releasing."
+                  exit 1
+                fi
+              done
+            fi
+
             echo "susfs_base_version=$susfs_base_version" >> "$GITHUB_OUTPUT"
           fi
-          
+
           # Inject susfs_resolved_hash into each device in the matrix
           susfs_hashes_json=$(jq -n \
             --arg a12 "${susfs_hashes[android12-5.10]:-unknown}" \
@@ -933,7 +939,8 @@ jobs:
       REPO_NAME: ${{ github.event.repository.name }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       SUSFS_BASE_VERSION: ${{ needs.set-op-model.outputs.susfs_base_version }}
-      RELEASE_NAME: 'OPEN-SUSFS Kernel for OnePlus Open (ColorOS 17) - KernelSU Next & SUSFS ${{ needs.set-op-model.outputs.susfs_base_version }}'
+      RELEASE_NAME: >-
+        OPEN-SUSFS Kernel for OnePlus Open (ColorOS 17) - KernelSU Next & ${{ needs.set-op-model.outputs.susfs_base_version == 'nosusfs' && 'No SUSFS' || format('SUSFS {0}', needs.set-op-model.outputs.susfs_base_version) }}
     steps:
       - name: 📥 Checkout code
         uses: actions/checkout@v6
@@ -1157,8 +1164,13 @@ jobs:
           fi
           rm -f device_rows.md
 
+          if [ "$SUSFS_BASE_VERSION" = "nosusfs" ]; then
+            SUSFS_NOTE="No SUSFS"
+          else
+            SUSFS_NOTE="SUSFS $SUSFS_BASE_VERSION"
+          fi
           cat << EOF > release_notes.md
-          **OnePlus Open (SM8550)** · ColorOS 17 · Kernel $kernel_uname_display · KernelSU Next + SUSFS $SUSFS_BASE_VERSION
+          **OnePlus Open (SM8550)** · ColorOS 17 · Kernel $kernel_uname_display · KernelSU Next + $SUSFS_NOTE
           
           ## 📜 Changelog
           
@@ -1166,7 +1178,7 @@ jobs:
           - New **OPEN-SUSFS** AnyKernel3 installer banner and kernel string.
           - Build target \`OPEN-COS17-5.15.227\` (default); \`OPEN-COS17-5.15.197\` remains a compatibility alias.
           - lz4k_oplus ZRAM patch applied before build (\`CONFIG_CRYPTO_LZ4K_OPLUS=y\`, \`CONFIG_ZRAM_DEF_COMP_LZ4K_OPLUS=y\`).
-          - SUSFS $SUSFS_BASE_VERSION.
+          - $SUSFS_NOTE.
           - Compiler optimizations (${{ inputs.optimize_level }}${MLGO_CHANGELOG}).
           
           Full history: [CHANGELOG.md](${{ github.server_url }}/${{ github.repository }}/blob/main/CHANGELOG.md)

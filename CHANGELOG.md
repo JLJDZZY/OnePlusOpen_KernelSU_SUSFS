@@ -15,6 +15,9 @@ Release tags follow `<SUSFS version>-r<N>`; download builds from [Releases](http
 - Default Actions target: `OPEN-COS17-5.15.227`; `OPEN-COS17-5.15.197` kept as a compatibility alias only.
 - Default build: optional patches and built-in KernelSU off → `5.15.227-android13-OPEN-STOCK`.
 
+### Fixed
+- `make_release=true` no longer fails when all SUSFS switches are off (previously tried to extract a SUSFS version from empty active keys); release tag base falls back to `nosusfs`.
+
 ### Known limitations
 - 12 conflicts from the first-stage merge still contain the OnePlus 5.15.197 file contents; see README for the list.
 

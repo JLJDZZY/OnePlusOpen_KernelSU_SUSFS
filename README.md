@@ -106,6 +106,7 @@ This repository builds **OnePlus Open** GKI AnyKernel3 packages from the [`kerne
 | `android13-5_15_susfs_branch_or_commit` | 空 | SUSFS 的 5.15 分支或 commit |
 
 > `lz4k_oplus` 没有单独的开关：当 `KERNEL_FULL_VER` 为 `android13-5.15.227` 时，步骤会在 `Build Kernel` 之前自动执行。
+> 勾选 `make_release` 也支持所有 SUSFS 开关都关闭的配置：此时 Release tag 前缀使用 `nosusfs`（例如 `nosusfs-r1`），标题/说明显示 No SUSFS。
 
 ## 🔗 Additional Resources
 

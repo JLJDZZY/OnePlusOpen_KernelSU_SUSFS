@@ -34,7 +34,7 @@ Flashing a custom kernel carries a risk of bootloops or data loss. Please make s
 - **ColorOS 17 目标**：默认 `OPEN-COS17-5.15.227`；源码为同仓库 [`kernel-5.15.227`](https://github.com/JLJDZZY/OnePlusOpen_KernelSU_SUSFS/tree/kernel-5.15.227) 分支快照。
 - **内核版本**：`5.15.227`（Android common `android13-5.15-lts`）。`5.15.227` 是 5.15 的最后一个版本，kernel.org 已标记 EOL。
 - **合并状态**：第一阶段合并。12 个冲突文件保留 OnePlus 5.15.197 原文件；`fs/f2fs/sysfs.c`、`fs/f2fs/xattr.c` 取 5.15.227 版本；`fs/f2fs/segment.c` 移除了对未引入的 `f2fs_submit_all_merged_ipu_writes()` 的调用。
-- **默认构建**：全部可选补丁和 `include_ksu` 均为 `false`，输出 `uname -r` 为 `5.15.227-android13-OPEN-STOCK`。纯净 5.15.227 已实测开机；加入 `lz4k_oplus` 的构建尚未真机验证。
+- **默认构建**：全部可选补丁关闭，`ksu_mode` 默认为“不内置 KernelSU”，输出 `uname -r` 为 `5.15.227-android13-Infinity`。纯净 5.15.227 已实测开机；加入 `lz4k_oplus` 的构建尚未真机验证。
 - **lz4k_oplus**：构建前由 workflow 自动应用 [SukiSU_patch 的 lz4k_oplus 补丁](https://github.com/SukiSU-Nova/SukiSU_patch/blob/main/other/zram/zram_patch/5.15/lz4k_oplus.patch)：复制 `other/zram/lz4k_oplus/` 到 `lib/lz4k_oplus/`，并启用 `CONFIG_CRYPTO_LZ4K_OPLUS=y`、`CONFIG_ZRAM_DEF_COMP_LZ4K_OPLUS=y`。该步骤仅对 `android13-5.15.227` 目标生效。
 
 <details>
@@ -68,7 +68,7 @@ This repository builds **OnePlus Open** GKI AnyKernel3 packages from the [`kerne
 | **SoC / Platform** | Qualcomm Snapdragon 8 Gen 2 (`SM8550` / `kalama`) |
 | **Kernel KMI** | `android13-5.15` |
 | **Supported ROMs** | Stock ColorOS 17 (5.15.227 first-stage merge), ColorOS / OxygenOS 16 (5.15.180) |
-| **Kernel `uname`** | `5.15.227-android13-OPEN-STOCK` (default build) |
+| **Kernel `uname`** | `5.15.227-android13-Infinity` (default build) |
 
 ### Supported Kernel Versions
 
@@ -92,8 +92,9 @@ This repository builds **OnePlus Open** GKI AnyKernel3 packages from the [`kerne
 | 选项 | 默认 | 说明 |
 |---|---|---|
 | `op_model` | `OPEN-COS17-5.15.227` | 目标选择；旧的 `OPEN-COS17-5.15.197` 仍作为兼容别名被识别 |
-| `include_ksu` | `false` | 是否把 KernelSU 内置进内核；使用 init_boot 的 KernelSU LKM 时必须为 false |
-| `ksu_options` | `[{"type":"ksun","hash":"dev"}]` | 内置 KernelSU 时的构建源 |
+| `kernel_name` | `Infinity` | 自定义内核名字（`uname -r` 的 `android13-<名字>` 后缀） |
+| `ksu_mode` | `不内置（使用 init_boot 的 KernelSU LKM）` | 三选一：不内置 / 内置 KernelSU Next / 内置 KernelSU |
+| `ksu_ref` | 空 | 内置 KernelSU 时的分支 / 标签 / commit；留空时 Next 用 dev、KernelSU 用 main |
 | `susfs` / `opt` / `ds` / `bbg` / `bbr` / `bbr3` / `ttl` / `ip_set` / `unicode` / `ntsync` / `sdp900ma` | 全部 `false` | 可选的内核功能开关 |
 | `use_module_blacklist` | `false` | 是否启用原 Oplus vendor 模块黑名单 |
 | `fixed_extra_patches` | `false` | 是否启用那批固定附加补丁（ABI 清理、gki_ptrace、module overlay、tmpfs、qdisc、Fake config.gz、vendor 模块过滤） |

@@ -22,16 +22,25 @@ on:
           - ALL
           - android13-5.15
         default: OPEN-COS17-5.15.227
-      ksu_options:
-        description: '内置 KernelSU 的构建选项（JSON）：KernelSU Next 用 [{"type":"ksun","hash":"dev"}]；KernelSU 用 [{"type":"ksu","hash":"main"}]。仅在内置 KernelSU 开启时生效'
-        required: true
-        type: string
-        default: '[{"type":"ksun","hash":"dev"}]'
-      include_ksu:
-        description: '是否将 KernelSU 内置进内核。使用 init_boot 的 KernelSU LKM 时请关闭'
+      kernel_name:
+        description: '自定义内核名字（写入 uname -r 的 android13-<名字> 后缀，例如 Infinity）'
         required: false
-        type: boolean
-        default: false
+        type: string
+        default: Infinity
+      ksu_mode:
+        description: 'KernelSU 模式：不内置（保留 init_boot 的 KernelSU LKM） / 内置 KernelSU Next / 内置 KernelSU'
+        required: true
+        type: choice
+        options:
+          - 不内置（使用 init_boot 的 KernelSU LKM）
+          - 内置 KernelSU Next
+          - 内置 KernelSU
+        default: 不内置（使用 init_boot 的 KernelSU LKM）
+      ksu_ref:
+        description: '内置 KernelSU 的分支 / 标签 / commit（留空：KernelSU Next 用 dev，KernelSU 用 main）'
+        required: false
+        type: string
+        default: ''
       susfs:
         description: '启用 SUSFS 隐藏补丁（Root 隐藏）'
         required: false
@@ -145,6 +154,7 @@ jobs:
       susfs_hash_android16_6_12: ${{ steps.set-matrix.outputs.susfs_hash_android16_6_12 }}
       ksu_resolved_hash:    ${{ steps.set-matrix.outputs.ksu_resolved_hash }}
       ksu_options_normalized: ${{ steps.set-matrix.outputs.ksu_options_normalized }}
+      include_ksu: ${{ steps.set-matrix.outputs.include_ksu }}
       susfs_base_version: ${{ steps.set-matrix.outputs.susfs_base_version }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -160,17 +170,36 @@ jobs:
       - name: 🔍 Generate build matrix
         id: set-matrix
         shell: bash
+        env:
+          KERNEL_NAME_INPUT: ${{ inputs.kernel_name }}
+          KSU_MODE_INPUT: ${{ inputs.ksu_mode }}
+          KSU_REF_INPUT: ${{ inputs.ksu_ref }}
         run: |
           set -euo pipefail
           echo "::group::Matrix generation"
           
           input="${{ github.event.inputs.op_model }}"
-          ksu_options_raw='${{ github.event.inputs.ksu_options }}'
-          if ! ksu_options_normalized=$(echo "$ksu_options_raw" | jq -c 'map(if .type then .type |= ascii_upcase | if .hash == null then if .type == "KSUN" then .hash = "dev" elif .type == "KSU" then .hash = "main" else .hash end else . end else error("No type found") end)' 2>&1); then
-            echo "::error::ksu_options validation failed: $ksu_options_normalized"
+          ksu_mode="${KSU_MODE_INPUT:-不内置（使用 init_boot 的 KernelSU LKM）}"
+          case "$ksu_mode" in
+            "不内置（使用 init_boot 的 KernelSU LKM）"|none)
+              include_ksu=false; ksu_variant=KSUN; ksu_default_ref=dev ;;
+            "内置 KernelSU Next"|KSUN)
+              include_ksu=true; ksu_variant=KSUN; ksu_default_ref=dev ;;
+            "内置 KernelSU"|KSU)
+              include_ksu=true; ksu_variant=KSU; ksu_default_ref=main ;;
+            *)
+              echo "::error::Invalid ksu_mode: $ksu_mode" >&2
+              exit 1 ;;
+          esac
+          ksu_ref_input="${KSU_REF_INPUT:-$ksu_default_ref}"
+          ksu_options_normalized=$(jq -cn --arg type "$ksu_variant" --arg hash "$ksu_ref_input" '[{type: $type, hash: $hash}]')
+
+          if [ -z "${KERNEL_NAME_INPUT:-}" ]; then
+            echo "::error::kernel_name must not be empty" >&2
             exit 1
           fi
-          
+
+          echo "include_ksu=$include_ksu" >> "$GITHUB_OUTPUT"
           echo "ksu_options_normalized=$ksu_options_normalized" >> $GITHUB_OUTPUT
           
           echo "[" > matrix.json
@@ -246,6 +275,7 @@ jobs:
             --argjson sdp900ma '${{ inputs.sdp900ma }}' \
             --argjson use_blacklist '${{ inputs.use_module_blacklist }}' \
             --argjson fixed_extra '${{ inputs.fixed_extra_patches }}' \
+            --arg kernel_name "$KERNEL_NAME_INPUT" \
             'map(
               .susfs = $susfs
               | .opt = $opt
@@ -259,6 +289,7 @@ jobs:
               | .ntsync = $ntsync
               | .sdp900ma = $sdp900ma
               | .fixed_extra_patches = $fixed_extra
+              | .uname = $kernel_name
               | (if $use_blacklist then . else .blacklist_modules = "" end)
             )' <<< "$filtered")
 
@@ -779,7 +810,7 @@ jobs:
           op_config_json: ${{ steps.prepare_config.outputs.config_json }}
           ksu_type: ${{ matrix.ksu_type }}
           ksu_branch_or_hash: ${{ matrix.ksu_resolved_hash }}
-          include_ksu: ${{ inputs.include_ksu }}
+          include_ksu: ${{ needs.set-op-model.outputs.include_ksu }}
           susfs_commit_hash_or_branch: ${{ matrix.susfs_resolved_hash }}
           optimize_level: ${{ inputs.optimize_level }}
           mlgo: ${{ inputs.mlgo }}
@@ -978,7 +1009,7 @@ jobs:
 
       - name: Download KSUN Manager
         uses: nullptr-t-oss/composite_actions/fetch_ksu_manager@main
-        if: ${{ inputs.include_ksu && fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type == 'KSUN' }}
+        if: ${{ needs.set-op-model.outputs.include_ksu == 'true' && fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type == 'KSUN' }}
         with:
           ksu-type: ksun
           dist-dir: ./downloaded-artifacts
@@ -987,7 +1018,7 @@ jobs:
 
       - name: Download KSU Manager
         uses: nullptr-t-oss/composite_actions/fetch_ksu_manager@main
-        if: ${{ inputs.include_ksu && fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type == 'KSU' }}
+        if: ${{ needs.set-op-model.outputs.include_ksu == 'true' && fromJSON(needs.set-op-model.outputs.ksu_options_normalized)[0].type == 'KSU' }}
         with:
           ksu-type: ksu
           dist-dir: ./downloaded-artifacts
@@ -1155,7 +1186,7 @@ jobs:
             kernel_uname_display=$(printf ', %s' "${uname_list[@]}")
             kernel_uname_display="${kernel_uname_display:2}"
           else
-            kernel_uname_display='`5.15.227-android13-OPEN-STOCK`'
+            kernel_uname_display='`5.15.227-android13-Infinity`'
           fi
 
           if [ ${#device_info[@]} -eq 0 ]; then

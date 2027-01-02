@@ -13,7 +13,8 @@ Release tags follow `<SUSFS version>-r<N>`; download builds from [Releases](http
 
 ### Changed
 - Default Actions target: `OPEN-COS17-5.15.227`; `OPEN-COS17-5.15.197` kept as a compatibility alias only.
-- Default build: optional patches and built-in KernelSU off → `5.15.227-android13-OPEN-STOCK`.
+- Actions inputs: replaced the free-form `ksu_options` JSON + `include_ksu` with a `ksu_mode` choice (不内置 / 内置 KernelSU Next / 内置 KernelSU) + optional `ksu_ref`; added `kernel_name` (default `Infinity`).
+- Default build: optional patches and built-in KernelSU off → `5.15.227-android13-Infinity`.
 
 ### Fixed
 - `make_release=true` no longer fails when all SUSFS switches are off (previously tried to extract a SUSFS version from empty active keys); release tag base falls back to `nosusfs`.

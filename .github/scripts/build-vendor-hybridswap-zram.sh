@@ -152,7 +152,7 @@ echo "==> Stripping DWARF debug sections (keeping symbols, relocations, __versio
 KO_SIZE="$(stat -c%s "$BUILD_DIR/out/oplus_bsp_hybridswap_zram.ko")"
 echo "==> Stripped module size: $KO_SIZE bytes"
 if [ "$KO_SIZE" -ge 1000000 ]; then
-    echo "error: module is too large for the OnePlus Open vendor_dlkm image: $KO_SIZE bytes" >&2
+    echo "error: rebuilt module is too large for the embedded overlay: $KO_SIZE bytes" >&2
     exit 1
 fi
 

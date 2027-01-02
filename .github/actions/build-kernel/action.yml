@@ -1908,6 +1908,28 @@ runs:
       run: |
         bash "$GITHUB_WORKSPACE/.github/scripts/apply-lz4k-oplus.sh"
 
+    - name: Apply OPlus ZRAM module overlay patch
+      if: ${{ env.OP_MODEL == 'OP-OPEN' && env.OP_OS_VERSION == 'A17' }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "::group::Apply 5.15 OPlus ZRAM module overlay patch"
+        if [ "${KERNEL_FULL_VER:-}" != "android13-5.15.227" ]; then
+          echo "::error::The module overlay patch is validated only for android13-5.15.227, got ${KERNEL_FULL_VER:-unknown}"
+          exit 1
+        fi
+        cd "$COMMON_KERNEL_FOLDER"
+        OVERLAY_PATCH="$GITHUB_WORKSPACE/.github/vendor-hybridswap/module-overlay/0001-oplus-zram-module-overlay.patch"
+        patch -p1 --dry-run --forward --batch < "$OVERLAY_PATCH"
+        patch -p1 --forward --batch < "$OVERLAY_PATCH"
+        test -f kernel/oplus_zram_overlay.c
+        test -f kernel/oplus_zram_overlay.h
+        grep -q '^obj-$(CONFIG_MODULES) += oplus_zram_overlay.o$' kernel/Makefile
+        grep -q '^#include "oplus_zram_overlay.h"$' kernel/module.c
+        grep -q 'oplus_zram_overlay_matches(info->name)' kernel/module.c
+        echo "module overlay patch applied and wired"
+        echo "::endgroup::"
+
     - name: Build Kernel
       id: build_kernel_step
       shell: bash
@@ -2070,6 +2092,28 @@ runs:
         KCFLAGS="$KCFLAGS -Wno-error -pipe ${KCFLAGS_EXTRA}"
         KCPPFLAGS="$KCPPFLAGS -DCONFIG_OPTIMIZE_INLINING"
         
+        if [ "$OP_MODEL" = "OP-OPEN" ] && [ "$OP_OS_VERSION" = "A17" ]; then
+          echo "============================================"
+          echo "🔗 Build and embed OPlus hybridswap zram module"
+          echo "============================================"
+          grep -q '^CONFIG_CRYPTO_LZ4K_OPLUS=y$' "$OUT/.config" \
+            || { echo "::error::CONFIG_CRYPTO_LZ4K_OPLUS is not enabled in the final kernel .config"; exit 1; }
+          grep -q '^CONFIG_ZRAM_DEF_COMP_LZ4K_OPLUS=y$' "$OUT/.config" \
+            || { echo "::error::CONFIG_ZRAM_DEF_COMP_LZ4K_OPLUS is not enabled in the final kernel .config"; exit 1; }
+          VENDOR_SRC="${CONFIG_FOLDER}/vendor/oplus/kernel/mm/hybridswap_zram" \
+          COMMON_KERNEL="$COMMON_KERNEL_FOLDER" \
+          OUT="$COMMON_KERNEL_FOLDER/$OUT" \
+          KCFLAGS="$KCFLAGS" \
+          KCPPFLAGS="$KCPPFLAGS" \
+            bash "$GITHUB_WORKSPACE/.github/scripts/build-vendor-hybridswap-zram.sh" final
+          OVERLAY_KO="$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/out/oplus_bsp_hybridswap_zram.ko"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/embed-oplus-zram-overlay.py" \
+            "$OVERLAY_KO" "$COMMON_KERNEL_FOLDER/kernel/oplus_zram_overlay_data.h"
+          test -f "$COMMON_KERNEL_FOLDER/kernel/oplus_zram_overlay_data.h"
+          echo "Embedded module SHA-256: $(sha256sum "$OVERLAY_KO" | awk '{print $1}')"
+          echo "============================================"
+        fi
+
         echo "============================================"
         echo "🔧 Build Configuration"
         echo "============================================"
@@ -2132,6 +2176,26 @@ runs:
         fi
         
         IMG_SIZE=$(stat -c%s "$IMG")
+
+        if [ "$OP_MODEL" = "OP-OPEN" ] && [ "$OP_OS_VERSION" = "A17" ]; then
+          VENDOR_DIR="$GITHUB_WORKSPACE/build/vendor-hybridswap-zram"
+          OVERLAY_KO="$VENDOR_DIR/out/oplus_bsp_hybridswap_zram.ko"
+          echo "============================================"
+          echo "🔎 Verify embedded OPlus hybridswap zram module"
+          echo "============================================"
+          test -f "$OVERLAY_KO"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/verify-embedded-zram.py" \
+            --image "$IMG" --module "$OVERLAY_KO" \
+            2>&1 | tee "$VENDOR_DIR/verify-image-embed.log"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/verify-vendor-hybridswap.py" \
+            --module "$OVERLAY_KO" \
+            --stock-symvers "$GITHUB_WORKSPACE/.github/vendor-hybridswap/a17-stock-versions.symvers" \
+            --common-symvers "$OUT/Module.symvers" \
+            --expect-depends "panel_event_notifier,oplus_bsp_kshrink_slabd,oplus_schedinfo,oplus_bsp_zsmalloc" \
+            --expect-vermagic-prefix "5.15.227-android13-Infinity" \
+            2>&1 | tee "$VENDOR_DIR/verify-image.log"
+          echo "============================================"
+        fi
         
         echo "============================================"
         echo "✅ Build Completed Successfully"
@@ -2144,25 +2208,6 @@ runs:
         echo "============================================"
         ccache -s
         echo "============================================"
-        echo "::endgroup::"
-
-    - name: Build OPlus hybridswap zram vendor module
-      if: ${{ env.OP_MODEL == 'OP-OPEN' && env.OP_OS_VERSION == 'A17' }}
-      shell: bash
-      env:
-        VENDOR_SRC: ${{ env.CONFIG_FOLDER }}/vendor/oplus/kernel/mm/hybridswap_zram
-        COMMON_KERNEL: ${{ env.COMMON_KERNEL_FOLDER }}
-        OUT: ${{ env.COMMON_KERNEL_FOLDER }}/out
-        KCFLAGS: "-no-canonical-prefixes -fdiagnostics-color=never -Qunused-arguments -Wno-unused-command-line-argument -D__ANDROID_COMMON_KERNEL__ -Wno-error -pipe -O2"
-        KCPPFLAGS: "-DCONFIG_OPTIMIZE_INLINING"
-      run: |
-        set -euo pipefail
-        echo "::group::Build OPlus hybridswap zram vendor module"
-        grep -q '^CONFIG_CRYPTO_LZ4K_OPLUS=y$' "$OUT/.config" \
-          || { echo "::error::CONFIG_CRYPTO_LZ4K_OPLUS is not enabled in the final kernel .config"; exit 1; }
-        grep -q '^CONFIG_ZRAM_DEF_COMP_LZ4K_OPLUS=y$' "$OUT/.config" \
-          || { echo "::error::CONFIG_ZRAM_DEF_COMP_LZ4K_OPLUS is not enabled in the final kernel .config"; exit 1; }
-        bash "$GITHUB_WORKSPACE/.github/scripts/build-vendor-hybridswap-zram.sh" final
         echo "::endgroup::"
 
     - name: 📊 ccache Post-Build Statistics
@@ -2378,17 +2423,58 @@ runs:
 
         if [ "$OP_MODEL" = "OP-OPEN" ] && [ "$OP_OS_VERSION" = "A17" ]; then
           MODULE_KO="$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/out/oplus_bsp_hybridswap_zram.ko"
+          VENDOR_DIR="$GITHUB_WORKSPACE/build/vendor-hybridswap-zram"
           if [ ! -f "$MODULE_KO" ]; then
-            echo "::error::OPlus hybridswap zram module was not built: $MODULE_KO"
+            echo "::error::OPlus hybridswap zram module was not embedded: $MODULE_KO"
             exit 1
           fi
-          bash "$GITHUB_WORKSPACE/.github/scripts/inject-oplus-vendor-dlkm.sh" "$AK3_FOLDER" "$MODULE_KO"
+          if [ ! -f "$COMMON_KERNEL_FOLDER/kernel/oplus_zram_overlay_data.h" ]; then
+            echo "::error::generated module overlay data header is missing"
+            exit 1
+          fi
+          python3 "$GITHUB_WORKSPACE/.github/scripts/make-anykernel-kernel-only.py" anykernel.sh
+          cat > "$AK3_FOLDER/ZRAM-OVERLAY.txt" <<EOF
+        OnePlus Open native ZRAM lz4k_oplus — kernel-only module overlay
+        ================================================================
+
+        This package contains only:
+          * Image: kernel image with the rebuilt oplus_bsp_hybridswap_zram.ko
+            embedded inside it
+          * standard AnyKernel3 boot installer files
+          * this note, kernel.config and build/verification logs
+
+        The installer entrypoint was changed to boot-only mode. It calls split_boot and
+        flash_boot only; it does not call write_boot or flash_generic and it does not
+        ship any vendor_dlkm, vendor_boot, system_dlkm, dtbo or standalone .ko input.
+        No vendor_dlkm image or ext4/e2fs patcher is present.
+
+        At runtime, the 5.15 module loader recognizes the stock module name
+        "oplus_bsp_hybridswap_zram" and replaces only that module with the copy linked
+        into Image. If the embedded copy fails validation, the stock module is loaded
+        instead. The stock /product/bin/init.oplus.nandswap.sh, disksize, swap,
+        Hybridswap and vendor_dlkm modules.load remain untouched.
+
+        Module SHA-256: $(sha256sum "$MODULE_KO" | awk '{print $1}')
+        Module size: $(stat -c%s "$MODULE_KO") bytes
+        Overlay linkage tag: OPLUS_ZRAM_OVERLAY_ACTIVE_20270102
+
+        Before flashing, uninstall the old KernelSU module "oplus_zram_lz4k_oplus".
+        After reboot, verify:
+          su -c 'cat /sys/block/zram0/comp_algorithm'
+          su -c 'cat /sys/block/zram0/disksize'
+          su -c 'cat /proc/swaps'
+          su -c 'dmesg | grep -i oplus_zram_overlay'
+        EOF
+          rm -f "$AK3_FOLDER/ZRAM-NATIVE.txt"
           cp "$COMMON_KERNEL_FOLDER/out/.config" "$AK3_FOLDER/kernel.config"
-          cp "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/build.log" "$AK3_FOLDER/vendor-hybridswap-build.log"
-          cp "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/verify.log" "$AK3_FOLDER/vendor-hybridswap-verify.log"
-          cp "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/modinfo.txt" "$AK3_FOLDER/vendor-hybridswap.modinfo"
-          if [ -f "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/prepare.log" ]; then
-            cp "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/prepare.log" "$AK3_FOLDER/vendor-hybridswap-prepare.log"
+          sha256sum "$MODULE_KO" > "$AK3_FOLDER/vendor-hybridswap.sha256"
+          cp "$VENDOR_DIR/build.log" "$AK3_FOLDER/vendor-hybridswap-build.log"
+          cp "$VENDOR_DIR/verify.log" "$AK3_FOLDER/vendor-hybridswap-verify.log"
+          cp "$VENDOR_DIR/modinfo.txt" "$AK3_FOLDER/vendor-hybridswap.modinfo"
+          cp "$VENDOR_DIR/verify-image.log" "$AK3_FOLDER/vendor-hybridswap-verify-image.log"
+          cp "$VENDOR_DIR/verify-image-embed.log" "$AK3_FOLDER/vendor-hybridswap-embed.log"
+          if [ -f "$VENDOR_DIR/prepare.log" ]; then
+            cp "$VENDOR_DIR/prepare.log" "$AK3_FOLDER/vendor-hybridswap-prepare.log"
           fi
         fi
 
@@ -2408,6 +2494,12 @@ runs:
              -x "README.md" 2>&1 | tee /tmp/zip.log; then
           echo "::error::Failed to create ZIP package"
           exit 1
+        fi
+
+        if [ "$OP_MODEL" = "OP-OPEN" ] && [ "$OP_OS_VERSION" = "A17" ]; then
+          python3 "$GITHUB_WORKSPACE/.github/scripts/verify-kernel-only-ak3.py" \
+            "$ZIP_NAME" --image "$IMAGE_PATH" --module "$MODULE_KO" \
+            2>&1 | tee /tmp/kernel-only-ak3-audit.log
         fi
         
         mv "$ZIP_NAME" "$ARTIFACTS_FOLDER/"

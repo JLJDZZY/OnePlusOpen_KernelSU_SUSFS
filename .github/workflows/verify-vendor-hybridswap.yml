@@ -121,6 +121,30 @@ jobs:
           set -euo pipefail
           bash "$GITHUB_WORKSPACE/.github/scripts/build-vendor-hybridswap-zram.sh" validation
 
+      - name: Verify 5.15 module overlay patch compiles
+        shell: bash
+        env:
+          COMMON_KERNEL: ${{ github.workspace }}/OP-OPEN/kernel_platform/common
+          OUT: ${{ github.workspace }}/OP-OPEN/kernel_platform/common/out
+          KCFLAGS: "-no-canonical-prefixes -fdiagnostics-color=never -Qunused-arguments -Wno-unused-command-line-argument -D__ANDROID_COMMON_KERNEL__ -Wno-error -pipe -O2"
+          KCPPFLAGS: "-DCONFIG_OPTIMIZE_INLINING"
+        run: |
+          set -euo pipefail
+          cd "$COMMON_KERNEL"
+          patch -p1 --forward --batch \
+            < "$GITHUB_WORKSPACE/.github/vendor-hybridswap/module-overlay/0001-oplus-zram-module-overlay.patch"
+          python3 "$GITHUB_WORKSPACE/.github/scripts/embed-oplus-zram-overlay.py" \
+            "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/out/oplus_bsp_hybridswap_zram.ko" \
+            "$COMMON_KERNEL/kernel/oplus_zram_overlay_data.h"
+          grep -Eq 'oplus_zram_overlay_image_size = [1-9][0-9]*U' kernel/oplus_zram_overlay_data.h
+          grep -q 'OPLUS_ZRAM_OVERLAY_ACTIVE_20270102' kernel/oplus_zram_overlay.h
+          make O="$OUT" ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- \
+            LLVM=1 LLVM_IAS=1 KCFLAGS="$KCFLAGS" KCPPFLAGS="$KCPPFLAGS" \
+            -j"$(nproc)" kernel/oplus_zram_overlay.o kernel/module.o \
+            2>&1 | tee "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/overlay-compile.log"
+          test -f "$OUT/kernel/oplus_zram_overlay.o"
+          test -f "$OUT/kernel/module.o"
+
       - name: Upload validation artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -137,3 +161,4 @@ jobs:
             build/vendor-hybridswap-zram/patched/zram_drv.c
             build/vendor-hybridswap-zram/kernel.config
             build/vendor-hybridswap-zram/vendor-source.sha256
+            build/vendor-hybridswap-zram/overlay-compile.log

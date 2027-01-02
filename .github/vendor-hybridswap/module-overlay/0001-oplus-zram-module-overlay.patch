@@ -1,0 +1,138 @@
+--- a/kernel/oplus_zram_overlay.c
++++ b/kernel/oplus_zram_overlay.c
+@@ -0,0 +1,45 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Runtime replacement for the OnePlus vendor Hybridswap ZRAM module.
++ *
++ * The rebuilt module is linked into the Image as raw bytes.  module.c only
++ * substitutes it after the stock module has been identified and the embedded
++ * ELF passes the normal signature, ELF and load-info checks.
++ */
++#include <linux/errno.h>
++#include <linux/kernel.h>
++#include <linux/string.h>
++#include <linux/vmalloc.h>
++
++#include "oplus_zram_overlay.h"
++#include "oplus_zram_overlay_data.h"
++
++bool oplus_zram_overlay_matches(const char *name)
++{
++	return name && !strcmp(name, OPLUS_ZRAM_OVERLAY_MODULE_NAME);
++}
++
++int oplus_zram_overlay_alloc(void **buf, unsigned long *len)
++{
++	void *copy;
++
++	if (!buf || !len)
++		return -EINVAL;
++	if (!oplus_zram_overlay_image_size ||
++	    oplus_zram_overlay_image_size > sizeof(oplus_zram_overlay_image))
++		return -EINVAL;
++
++	copy = vmalloc(oplus_zram_overlay_image_size);
++	if (!copy)
++		return -ENOMEM;
++
++	memcpy(copy, oplus_zram_overlay_image, oplus_zram_overlay_image_size);
++	*buf = copy;
++	*len = oplus_zram_overlay_image_size;
++	return 0;
++}
++
++const char *oplus_zram_overlay_tag(void)
++{
++	return OPLUS_ZRAM_OVERLAY_TAG;
++}
+--- a/kernel/oplus_zram_overlay.h
++++ b/kernel/oplus_zram_overlay.h
+@@ -0,0 +1,20 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef _OPLUS_ZRAM_OVERLAY_H
++#define _OPLUS_ZRAM_OVERLAY_H
++
++#include <linux/types.h>
++
++/*
++ * Name found in .modinfo of the OnePlus vendor Hybridswap ZRAM module.
++ * Only this exact module name is replaced by the copy linked into the Image.
++ */
++#define OPLUS_ZRAM_OVERLAY_MODULE_NAME "oplus_bsp_hybridswap_zram"
++
++/* Marker kept in the Image so build verification can confirm linkage. */
++#define OPLUS_ZRAM_OVERLAY_TAG "OPLUS_ZRAM_OVERLAY_ACTIVE_20270102"
++
++bool oplus_zram_overlay_matches(const char *name);
++int oplus_zram_overlay_alloc(void **buf, unsigned long *len);
++const char *oplus_zram_overlay_tag(void);
++
++#endif /* _OPLUS_ZRAM_OVERLAY_H */
+--- a/kernel/Makefile
++++ b/kernel/Makefile
+@@ -73,6 +73,7 @@
+ endif
+ obj-$(CONFIG_UID16) += uid16.o
+ obj-$(CONFIG_MODULES) += module.o
++obj-$(CONFIG_MODULES) += oplus_zram_overlay.o
+ obj-$(CONFIG_MODULE_SIG) += module_signing.o
+ obj-$(CONFIG_MODULE_SIG_FORMAT) += module_signature.o
+ obj-$(CONFIG_MODULE_SIG_PROTECT) += gki_module.o
+--- a/kernel/module.c
++++ b/kernel/module.c
+@@ -59,6 +59,7 @@
+ #include <linux/audit.h>
+ #include <uapi/linux/module.h>
+ #include "module-internal.h"
++#include "oplus_zram_overlay.h"
+ 
+ #define CREATE_TRACE_POINTS
+ #include <trace/events/module.h>
+@@ -4070,6 +4071,46 @@
+ 		goto free_copy;
+ 
+ 	/*
++	 * Replace only the vendor Hybridswap ZRAM module with the copy linked
++	 * into this Image. The stock module is kept if the built-in copy is
++	 * unavailable or fails validation, so a bad overlay cannot prevent boot.
++	 */
++	if (oplus_zram_overlay_matches(info->name)) {
++		struct load_info overlay = { };
++		void *overlay_buf = NULL;
++		unsigned long overlay_len = 0;
++		int overlay_err;
++
++		overlay_err = oplus_zram_overlay_alloc(&overlay_buf, &overlay_len);
++		if (!overlay_err) {
++			overlay.hdr = overlay_buf;
++			overlay.len = overlay_len;
++
++			overlay_err = module_sig_check(&overlay, flags);
++			if (!overlay_err)
++				overlay_err = elf_validity_check(&overlay);
++			if (!overlay_err)
++				overlay_err = setup_load_info(&overlay, flags);
++			if (!overlay_err &&
++			    (!overlay.name ||
++			     strcmp(overlay.name, OPLUS_ZRAM_OVERLAY_MODULE_NAME)))
++				overlay_err = -ENOEXEC;
++		}
++
++		if (overlay_err) {
++			pr_warn("oplus_zram_overlay: cannot use embedded %s (%d); loading stock module\n",
++				OPLUS_ZRAM_OVERLAY_MODULE_NAME, overlay_err);
++			vfree(overlay_buf);
++		} else {
++			pr_info("oplus_zram_overlay: using embedded %s (%lu bytes, tag %s)\n",
++				overlay.name, overlay.len,
++				oplus_zram_overlay_tag());
++			vfree(info->hdr);
++			*info = overlay;
++		}
++	}
++
++	/*
+ 	 * Now that we know we have the correct module name, check
+ 	 * if it's blacklisted.
+ 	 */

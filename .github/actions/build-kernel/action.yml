@@ -2387,6 +2387,9 @@ runs:
           cp "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/build.log" "$AK3_FOLDER/vendor-hybridswap-build.log"
           cp "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/verify.log" "$AK3_FOLDER/vendor-hybridswap-verify.log"
           cp "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/modinfo.txt" "$AK3_FOLDER/vendor-hybridswap.modinfo"
+          if [ -f "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/prepare.log" ]; then
+            cp "$GITHUB_WORKSPACE/build/vendor-hybridswap-zram/prepare.log" "$AK3_FOLDER/vendor-hybridswap-prepare.log"
+          fi
         fi
 
         ZIP_MODEL=$(echo "$OP_MODEL" | sed 's/-[0-9]\+\.[0-9]\+\.[0-9]\+$//')

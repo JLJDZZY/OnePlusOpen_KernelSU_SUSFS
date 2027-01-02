@@ -107,8 +107,22 @@ export OBJDUMP="${OBJDUMP:-llvm-objdump}"
 export STRIP="${STRIP:-llvm-strip}"
 
 COMPAT="$ROOT/.github/vendor-hybridswap/compat"
-KCFLAGS="${KCFLAGS:- -D__ANDROID_COMMON_KERNEL__ -O2} -I$COMPAT/include -include $COMPAT/vendor_config.h"
-KCPPFLAGS="${KCPPFLAGS:-}"
+BASE_KCFLAGS="${KCFLAGS:- -D__ANDROID_COMMON_KERNEL__ -O2}"
+BASE_KCPPFLAGS="${KCPPFLAGS:-}"
+
+if [ ! -f "$OUT/scripts/module.lds" ]; then
+    echo "==> Generating module build support files (scripts/module.lds)"
+    make -C "$COMMON_KERNEL" O="$OUT" \
+        ARCH=arm64 SUBARCH=arm64 CROSS_COMPILE="$CROSS_COMPILE" \
+        LLVM="$LLVM" LLVM_IAS="$LLVM_IAS" \
+        KCFLAGS="$BASE_KCFLAGS" KCPPFLAGS="$BASE_KCPPFLAGS" \
+        -j"$(nproc)" modules_prepare 2>&1 | tee "$BUILD_DIR/prepare.log"
+    [ -f "$OUT/scripts/module.lds" ] \
+        || { echo "error: modules_prepare did not generate scripts/module.lds" >&2; exit 1; }
+fi
+
+KCFLAGS="$BASE_KCFLAGS -I$COMPAT/include -include $COMPAT/vendor_config.h"
+KCPPFLAGS="$BASE_KCPPFLAGS"
 
 echo "==> Building oplus_bsp_hybridswap_zram.ko"
 make -C "$COMMON_KERNEL" O="$OUT" M="$BUILD_DIR/src" \
